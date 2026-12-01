@@ -1,0 +1,162 @@
+"""Modelos iniciais do domínio.
+
+Campos com dado pessoal ou conteúdo usam `EncryptedText` (cifrados em repouso).
+Quando um valor cifrado precisa ser buscado (ex.: wa_id), guardamos também um
+índice cego `*_hash` (HMAC-SHA256) — ver `app.core.crypto.hmac_digest`.
+"""
+
+import enum
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from app.core.crypto import EncryptedText
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+def _enum(cls: type[enum.Enum], name: str) -> Enum:
+    return Enum(cls, name=name, values_callable=lambda e: [m.value for m in e])
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class ContactClassification(enum.StrEnum):
+    UNKNOWN = "unknown"
+    CLIENT = "client"
+    LEAD = "lead"
+    PERSONAL = "personal"
+
+
+class MessageDirection(enum.StrEnum):
+    IN = "in"
+    OUT = "out"
+
+
+class MessageOrigin(enum.StrEnum):
+    API = "api"
+    APP_ECHO = "app_echo"
+    HISTORY = "history"
+    EXPORT = "export"
+
+
+class MediaStatus(enum.StrEnum):
+    PENDING = "pending"
+    DOWNLOADED = "downloaded"
+    PROCESSED = "processed"
+    FAILED = "failed"
+    PURGED = "purged"
+
+
+class RawEvent(Base):
+    """Evento bruto recebido (webhook ou importação), gravado de forma idempotente."""
+
+    __tablename__ = "raw_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="webhook")
+    payload: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    # HMAC do payload em claro: evita duplicatas sem permitir confirmar conteúdo.
+    payload_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    processed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_raw_events_unprocessed", "processed", "received_at"),)
+
+
+class Contact(TimestampMixin, Base):
+    __tablename__ = "contacts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    wa_id_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    wa_id: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    phone: Mapped[str | None] = mapped_column(EncryptedText)
+    profile_name: Mapped[str | None] = mapped_column(EncryptedText)
+    classification: Mapped[ContactClassification] = mapped_column(
+        _enum(ContactClassification, "contact_classification"),
+        default=ContactClassification.UNKNOWN,
+        nullable=False,
+    )
+    excluded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    messages: Mapped[list["Message"]] = relationship(back_populates="contact")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    wamid: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False
+    )
+    direction: Mapped[MessageDirection] = mapped_column(
+        _enum(MessageDirection, "message_direction"), nullable=False
+    )
+    origin: Mapped[MessageOrigin] = mapped_column(
+        _enum(MessageOrigin, "message_origin"), nullable=False
+    )
+    type: Mapped[str] = mapped_column(String(32), nullable=False)
+    text: Mapped[str | None] = mapped_column(EncryptedText)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    raw_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_events.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    contact: Mapped[Contact] = relationship(back_populates="messages")
+    media: Mapped[list["Media"]] = relationship(back_populates="message")
+
+    __table_args__ = (Index("ix_messages_contact_sent", "contact_id", "sent_at"),)
+
+
+class Media(TimestampMixin, Base):
+    __tablename__ = "media"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    wa_media_id: Mapped[str | None] = mapped_column(String(255))
+    mime_type: Mapped[str | None] = mapped_column(String(127))
+    storage_path: Mapped[str | None] = mapped_column(EncryptedText)
+    status: Mapped[MediaStatus] = mapped_column(
+        _enum(MediaStatus, "media_status"), default=MediaStatus.PENDING, nullable=False
+    )
+    extracted_text: Mapped[str | None] = mapped_column(EncryptedText)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    message: Mapped[Message] = relationship(back_populates="media")
