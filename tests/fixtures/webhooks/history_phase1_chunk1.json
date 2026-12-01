@@ -1,0 +1,57 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "history",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "history": [
+              {
+                "metadata": {
+                  "phase": 1,
+                  "chunk_order": 1,
+                  "progress": 70
+                },
+                "threads": [
+                  {
+                    "id": "5551933330000",
+                    "context": {
+                      "wa_id": "5551933330000"
+                    },
+                    "messages": [
+                      {
+                        "from": "5551933330000",
+                        "id": "wamid.FICTICIO.h-tra1",
+                        "timestamp": "1792408180",
+                        "history_context": {
+                          "status": "read"
+                        },
+                        "type": "media_placeholder"
+                      },
+                      {
+                        "from": "5551933330000",
+                        "id": "wamid.FICTICIO.h-tra2",
+                        "timestamp": "1792408240",
+                        "history_context": {
+                          "status": "read"
+                        },
+                        "type": "media_placeholder"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

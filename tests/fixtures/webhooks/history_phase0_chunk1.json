@@ -1,0 +1,63 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "history",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "history": [
+              {
+                "metadata": {
+                  "phase": 0,
+                  "chunk_order": 1,
+                  "progress": 20
+                },
+                "threads": [
+                  {
+                    "id": "5551911110000",
+                    "context": {
+                      "wa_id": "5551911110000"
+                    },
+                    "messages": [
+                      {
+                        "from": "5551911110000",
+                        "id": "wamid.FICTICIO.h-fam1",
+                        "timestamp": "1792408000",
+                        "history_context": {
+                          "status": "read"
+                        },
+                        "type": "text",
+                        "text": {
+                          "body": "Oi doutora, a audiência foi marcada."
+                        }
+                      },
+                      {
+                        "from": "5551900000000",
+                        "id": "wamid.FICTICIO.h-fam2",
+                        "timestamp": "1792408060",
+                        "history_context": {
+                          "status": "read"
+                        },
+                        "type": "text",
+                        "text": {
+                          "body": "Obrigada, Fulana. Anotei a data."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

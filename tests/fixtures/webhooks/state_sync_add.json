@@ -1,0 +1,46 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "smb_app_state_sync",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "state_sync": [
+              {
+                "type": "contact",
+                "contact": {
+                  "full_name": "Fulana de Teste (pensão)",
+                  "first_name": "Fulana",
+                  "phone_number": "5551911110000"
+                },
+                "action": "add",
+                "metadata": {
+                  "timestamp": "1795000800"
+                }
+              },
+              {
+                "type": "contact",
+                "contact": {
+                  "full_name": "Prima Inventada",
+                  "first_name": "Prima",
+                  "phone_number": "5551944440000"
+                },
+                "action": "add",
+                "metadata": {
+                  "timestamp": "1795000801"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

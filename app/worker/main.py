@@ -1,7 +1,8 @@
 """Worker agendado.
 
-Etapa 01: apenas um batimento (heartbeat) periódico que confirma acesso ao banco.
-Os jobs de processamento entram nas próximas etapas.
+- heartbeat: confirma acesso ao banco (a cada PROCESS_INTERVAL_MINUTES);
+- process_raw_events: normaliza os webhooks recebidos (a cada
+  RAW_EVENTS_INTERVAL_SECONDS). Os jobs com IA entram nas próximas etapas.
 """
 
 import logging
@@ -12,6 +13,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.logging import configure_logging
+from app.worker.jobs import process_raw_events
 
 logger = logging.getLogger("app.worker")
 
@@ -37,8 +39,23 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
     )
-    logger.info("worker iniciado", extra={"interval_minutes": settings.PROCESS_INTERVAL_MINUTES})
+    scheduler.add_job(
+        process_raw_events,
+        "interval",
+        seconds=settings.RAW_EVENTS_INTERVAL_SECONDS,
+        id="process_raw_events",
+        max_instances=1,
+        coalesce=True,
+    )
+    logger.info(
+        "worker iniciado",
+        extra={
+            "interval_minutes": settings.PROCESS_INTERVAL_MINUTES,
+            "raw_events_interval_seconds": settings.RAW_EVENTS_INTERVAL_SECONDS,
+        },
+    )
     heartbeat()
+    process_raw_events()
     scheduler.start()
 
 

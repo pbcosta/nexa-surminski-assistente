@@ -1,0 +1,39 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Fulana de Teste"
+                },
+                "wa_id": "5551911110000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "5551911110000",
+                "id": "wamid.FICTICIO.fam1",
+                "timestamp": "1795000000",
+                "type": "text",
+                "text": {
+                  "body": "Boa tarde, doutora! Sou a Fulana de Teste, quero revisar a pensão do meu filho. Meu CPF é 291.417.776-38. O pai dele ganha uns R$ 4.000 por mês."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Beltrano Exemplo"
+                },
+                "wa_id": "5551922220000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "5551922220000",
+                "id": "wamid.FICTICIO.suc1",
+                "timestamp": "1795000300",
+                "type": "document",
+                "document": {
+                  "id": "MEDIA_FICTICIA_PDF_SUC",
+                  "mime_type": "application/pdf",
+                  "sha256": "79f557bd03e5973f6b9a0e9227e277c5fd486a3356f7ee8f35c49cde66dc0f28",
+                  "filename": "certidao_obito_ficticia.pdf",
+                  "caption": "Certidão do meu pai. Meu CPF: 011.524.493-03"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

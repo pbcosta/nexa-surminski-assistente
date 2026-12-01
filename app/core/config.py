@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     WHATSAPP_PHONE_NUMBER_ID: str = ""
     WABA_ID: str = ""
     BSP_PROVIDER: Literal["meta_direct", "360dialog", "outro"] = "meta_direct"
+    # Graph API (meta_direct). Confirme a versão vigente na documentação da Meta.
+    WHATSAPP_GRAPH_BASE_URL: str = "https://graph.facebook.com"
+    WHATSAPP_GRAPH_VERSION: str = "v24.0"
+    # 360dialog: segredo longo e aleatório que acompanha cada webhook (cabeçalho
+    # X-Webhook-Secret ou ?token= na URL). Ver docs/decisoes.md (D13).
+    WHATSAPP_WEBHOOK_SECRET: SecretStr = SecretStr("")
+    D360_API_KEY: SecretStr = SecretStr("")
+    D360_BASE_URL: str = "https://waba-v2.360dialog.io"
 
     # IA
     ANTHROPIC_API_KEY: SecretStr = SecretStr("")
@@ -50,6 +58,8 @@ class Settings(BaseSettings):
 
     # Rotina
     PROCESS_INTERVAL_MINUTES: int = Field(default=15, ge=1)
+    # Normalização dos eventos brutos (sem IA): rápida e barata.
+    RAW_EVENTS_INTERVAL_SECONDS: int = Field(default=60, ge=5)
     RETENTION_RAW_MEDIA_DAYS: int = Field(default=30, ge=0)
 
     LOG_LEVEL: str = "INFO"

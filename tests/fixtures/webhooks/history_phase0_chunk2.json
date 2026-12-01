@@ -1,0 +1,51 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "history",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "history": [
+              {
+                "metadata": {
+                  "phase": 0,
+                  "chunk_order": 2,
+                  "progress": 40
+                },
+                "threads": [
+                  {
+                    "id": "5551922220000",
+                    "context": {
+                      "wa_id": "5551922220000"
+                    },
+                    "messages": [
+                      {
+                        "from": "5551922220000",
+                        "id": "wamid.FICTICIO.h-suc1",
+                        "timestamp": "1792408120",
+                        "history_context": {
+                          "status": "read"
+                        },
+                        "type": "text",
+                        "text": {
+                          "body": "Doutora, já tenho a certidão."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

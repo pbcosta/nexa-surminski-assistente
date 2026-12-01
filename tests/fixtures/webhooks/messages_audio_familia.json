@@ -1,0 +1,42 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Fulana de Teste"
+                },
+                "wa_id": "5551911110000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "5551911110000",
+                "id": "wamid.FICTICIO.fam2",
+                "timestamp": "1795000060",
+                "type": "audio",
+                "audio": {
+                  "id": "MEDIA_FICTICIA_AUDIO_FAM",
+                  "mime_type": "audio/ogg; codecs=opus",
+                  "sha256": "823ee603045acc52606eb2a9ad3aae1ea89614b5ef62dc6dccaab9de878d32c4",
+                  "voice": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

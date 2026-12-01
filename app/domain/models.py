@@ -17,7 +17,11 @@ from sqlalchemy import (
     Integer,
     MetaData,
     String,
+    UniqueConstraint,
     func,
+)
+from sqlalchemy import (
+    text as sa_text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -74,6 +78,8 @@ class MediaStatus(enum.StrEnum):
     PROCESSED = "processed"
     FAILED = "failed"
     PURGED = "purged"
+    # Mídia de histórico sem ID (Meta não envia); completada na etapa 04.
+    UNAVAILABLE = "unavailable"
 
 
 class RawEvent(Base):
@@ -83,6 +89,7 @@ class RawEvent(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="webhook")
+    provider: Mapped[str | None] = mapped_column(String(32))
     payload: Mapped[str] = mapped_column(EncryptedText, nullable=False)
     # HMAC do payload em claro: evita duplicatas sem permitir confirmar conteúdo.
     payload_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
@@ -91,6 +98,11 @@ class RawEvent(Base):
     )
     processed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Novas tentativas (ex.: edição que chegou antes da mensagem original).
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Só o nome da exceção; nunca conteúdo.
+    last_error_type: Mapped[str | None] = mapped_column(String(64))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_raw_events_unprocessed", "processed", "received_at"),)
 
@@ -103,6 +115,9 @@ class Contact(TimestampMixin, Base):
     wa_id: Mapped[str] = mapped_column(EncryptedText, nullable=False)
     phone: Mapped[str | None] = mapped_column(EncryptedText)
     profile_name: Mapped[str | None] = mapped_column(EncryptedText)
+    # Nome salvo na agenda do app WhatsApp Business (smb_app_state_sync).
+    saved_name: Mapped[str | None] = mapped_column(EncryptedText)
+    saved_name_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     classification: Mapped[ContactClassification] = mapped_column(
         _enum(ContactClassification, "contact_classification"),
         default=ContactClassification.UNKNOWN,
@@ -129,6 +144,10 @@ class Message(Base):
     )
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     text: Mapped[str | None] = mapped_column(EncryptedText)
+    # Texto anterior à primeira edição (preserva o que foi dito originalmente).
+    original_text: Mapped[str | None] = mapped_column(EncryptedText)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     raw_event_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_events.id", ondelete="SET NULL")
@@ -152,6 +171,9 @@ class Media(TimestampMixin, Base):
     )
     wa_media_id: Mapped[str | None] = mapped_column(String(255))
     mime_type: Mapped[str | None] = mapped_column(String(127))
+    sha256: Mapped[str | None] = mapped_column(String(128))
+    caption: Mapped[str | None] = mapped_column(EncryptedText)
+    filename: Mapped[str | None] = mapped_column(EncryptedText)
     storage_path: Mapped[str | None] = mapped_column(EncryptedText)
     status: Mapped[MediaStatus] = mapped_column(
         _enum(MediaStatus, "media_status"), default=MediaStatus.PENDING, nullable=False
@@ -160,3 +182,48 @@ class Media(TimestampMixin, Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     message: Mapped[Message] = relationship(back_populates="media")
+
+
+class HistorySyncChunk(Base):
+    """Progresso da sincronização de histórico (coexistência). Sem conteúdo."""
+
+    __tablename__ = "history_sync_chunks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phase: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    progress: Mapped[int] = mapped_column(Integer, nullable=False)
+    message_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    raw_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_events.id", ondelete="SET NULL")
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (UniqueConstraint("phase", "chunk_order", name="uq_history_phase_chunk"),)
+
+
+class SystemAlert(Base):
+    """Alerta exibido no painel (ex.: histórico recusado pela advogada)."""
+
+    __tablename__ = "system_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    message_pt: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        # Um alerta aberto por código: eventos repetidos não poluem o painel.
+        Index(
+            "uq_system_alerts_open_code",
+            "code",
+            unique=True,
+            postgresql_where=sa_text("resolved_at IS NULL"),
+        ),
+    )

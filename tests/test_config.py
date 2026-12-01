@@ -32,7 +32,8 @@ def test_env_example_nao_traz_segredos_preenchidos():
     secrets = [
         "ENCRYPTION_KEY", "POSTGRES_PASSWORD", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN",
         "WHATSAPP_ACCESS_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
-        "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REFRESH_TOKEN",
+        "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REFRESH_TOKEN", "WHATSAPP_WEBHOOK_SECRET",
+        "D360_API_KEY",
     ]  # fmt: skip
     for k in secrets:
         assert keys[k] == "", f"{k} não pode ter valor no .env.example"

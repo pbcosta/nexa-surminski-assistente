@@ -9,6 +9,7 @@ import logging
 from fastapi import FastAPI
 
 from app.api.health import router as health_router
+from app.api.webhooks import router as webhooks_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -22,3 +23,4 @@ app = FastAPI(
     openapi_url=None,
 )
 app.include_router(health_router)
+app.include_router(webhooks_router)

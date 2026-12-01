@@ -1,0 +1,42 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Cicrana Fictícia"
+                },
+                "wa_id": "5551933330000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "5551933330000",
+                "id": "wamid.FICTICIO.tra1",
+                "timestamp": "1795000600",
+                "type": "image",
+                "image": {
+                  "id": "MEDIA_FICTICIA_IMG_TRA",
+                  "mime_type": "image/jpeg",
+                  "sha256": "617e8c4bbc8220d938c714c7ee25d55a867a2a8212849bef87a46b03c5e658a0",
+                  "caption": "Foto da minha CTPS (fictícia). CPF 398.259.791-94"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

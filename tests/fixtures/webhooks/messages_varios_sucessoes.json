@@ -1,0 +1,82 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Beltrano Exemplo"
+                },
+                "wa_id": "5551922220000"
+              }
+            ],
+            "messages": [
+              {
+                "from": "5551922220000",
+                "id": "wamid.FICTICIO.suc2",
+                "timestamp": "1795000360",
+                "type": "location",
+                "location": {
+                  "latitude": -29.9,
+                  "longitude": -51.1,
+                  "name": "Imóvel do inventário (fictício)",
+                  "address": "Rua Inventada, 100, Canoas/RS"
+                }
+              },
+              {
+                "from": "5551922220000",
+                "id": "wamid.FICTICIO.suc3",
+                "timestamp": "1795000420",
+                "type": "contacts",
+                "contacts": [
+                  {
+                    "name": {
+                      "formatted_name": "Irmão Fictício Exemplo"
+                    },
+                    "phones": [
+                      {
+                        "phone": "+55 51 95555-0000",
+                        "wa_id": "5551955550000"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "from": "5551922220000",
+                "id": "wamid.FICTICIO.suc4",
+                "timestamp": "1795000480",
+                "type": "reaction",
+                "reaction": {
+                  "message_id": "wamid.FICTICIO.suc1",
+                  "emoji": "🙏"
+                }
+              },
+              {
+                "from": "5551922220000",
+                "id": "wamid.FICTICIO.suc5",
+                "timestamp": "1795000540",
+                "type": "video",
+                "video": {
+                  "id": "MEDIA_FICTICIA_VIDEO_SUC",
+                  "mime_type": "video/mp4",
+                  "sha256": "282bee6a92644c64c93c54088d71ab2a5f413951ee1781312508c9e623406569"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

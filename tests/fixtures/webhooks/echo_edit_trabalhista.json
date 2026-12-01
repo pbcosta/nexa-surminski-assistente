@@ -1,0 +1,38 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_FICTICIO_0001",
+      "changes": [
+        {
+          "field": "smb_message_echoes",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5551900000000",
+              "phone_number_id": "PHONE_ID_FICTICIO"
+            },
+            "message_echoes": [
+              {
+                "from": "5551900000000",
+                "to": "5551933330000",
+                "id": "wamid.FICTICIO.tra2-edit",
+                "timestamp": "1795000700",
+                "type": "edit",
+                "edit": {
+                  "original_message_id": "wamid.FICTICIO.tra2",
+                  "message": {
+                    "type": "text",
+                    "text": {
+                      "body": "Recebi, Cicrana. Me envie também o termo de rescisão e os três últimos holerites, por favor."
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

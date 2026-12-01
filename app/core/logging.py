@@ -39,7 +39,7 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # Parâmetros de URL com segredo (ex.: verificação do webhook, callback OAuth).
     (
         re.compile(
-            r"(?i)\b(hub\.verify_token|verify_token|access_token|refresh_token|code)=[^&\s\"]+"
+            r"(?i)\b(hub\.verify_token|verify_token|access_token|refresh_token|code|token)=[^&\s\"]+"
         ),
         r"\1=[REDACTED]",
     ),
@@ -90,8 +90,22 @@ def mask_value(value: Any, key: str | None = None) -> Any:
     return value
 
 
+def _strip_query(path: Any) -> Any:
+    return path.split("?", 1)[0] if isinstance(path, str) else path
+
+
 class PIIMaskingFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
+        # Log de acesso do uvicorn: args = (cliente, método, caminho, http, status).
+        # A query string pode trazer segredos (ex.: ?token= da 360dialog): sai inteira.
+        if (
+            record.name == "uvicorn.access"
+            and isinstance(record.args, tuple)
+            and len(record.args) >= 3
+        ):
+            args = list(record.args)
+            args[2] = _strip_query(args[2])
+            record.args = tuple(args)
         # Resolve a mensagem final e a mascara (args podem trazer conteúdo).
         try:
             message = record.getMessage()

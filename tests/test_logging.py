@@ -127,3 +127,18 @@ def test_saida_e_json_com_campos_basicos(capture):
 
 def test_mask_text_preserva_texto_tecnico():
     assert mask_text("job heartbeat concluído em 120 ms") == "job heartbeat concluído em 120 ms"
+
+
+def test_log_de_acesso_do_uvicorn_sem_query_string():
+    segredo = "segredoficticio" * 3
+    record = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:5000", "POST", f"/webhooks/whatsapp?token={segredo}", "1.1", 200), None,
+    )  # fmt: skip
+    PIIMaskingFilter().filter(record)
+    assert segredo not in record.getMessage()
+    assert "/webhooks/whatsapp" in record.getMessage()
+
+
+def test_parametro_token_mascarado_em_qualquer_log():
+    assert "abc123" not in mask_text("url=/x?token=abc123&y=1")
