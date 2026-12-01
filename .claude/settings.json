@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run alembic:*)",
+      "Bash(uv run pre-commit:*)", "Bash(uv sync:*)",
+      "Bash(docker compose:*)", "Bash(git status)", "Bash(git diff:*)"
+    ],
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)", "Read(./data/**)", "Read(./media/**)",
+      "Bash(git push:*)"
+    ]
+  }
+}
