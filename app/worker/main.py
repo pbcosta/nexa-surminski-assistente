@@ -1,8 +1,11 @@
 """Worker agendado.
 
 - heartbeat: confirma acesso ao banco (a cada PROCESS_INTERVAL_MINUTES);
-- process_raw_events: normaliza os webhooks recebidos (a cada
-  RAW_EVENTS_INTERVAL_SECONDS). Os jobs com IA entram nas próximas etapas.
+- process_raw_events: normaliza os webhooks recebidos e baixa a mídia (a cada
+  RAW_EVENTS_INTERVAL_SECONDS);
+- process_media: aplica a classificação à mídia e transcreve/lê a de clientes e
+  leads (a cada PROCESS_INTERVAL_MINUTES);
+- purge_media: retenção dos arquivos brutos (diário, RETENTION_PURGE_HOUR).
 """
 
 import logging
@@ -13,7 +16,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.logging import configure_logging
-from app.worker.jobs import process_raw_events
+from app.worker.jobs import process_media, process_raw_events, purge_media
 
 logger = logging.getLogger("app.worker")
 
@@ -47,11 +50,29 @@ def main() -> None:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        process_media,
+        "interval",
+        minutes=settings.PROCESS_INTERVAL_MINUTES,
+        id="process_media",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        purge_media,
+        "cron",
+        hour=settings.RETENTION_PURGE_HOUR,
+        minute=0,
+        id="purge_media",
+        max_instances=1,
+        coalesce=True,
+    )
     logger.info(
         "worker iniciado",
         extra={
             "interval_minutes": settings.PROCESS_INTERVAL_MINUTES,
             "raw_events_interval_seconds": settings.RAW_EVENTS_INTERVAL_SECONDS,
+            "purge_hour": settings.RETENTION_PURGE_HOUR,
         },
     )
     heartbeat()

@@ -1,7 +1,10 @@
 """Jobs do worker.
 
 Uso sob demanda (console do servidor):
-    python -m app.worker.jobs process-raw
+    python -m app.worker.jobs process-raw      # webhooks → mensagens + download de mídia
+    python -m app.worker.jobs download-media   # só o download de mídia pendente
+    python -m app.worker.jobs process-media    # classificação aplicada + transcrição/leitura
+    python -m app.worker.jobs purge-media      # retenção dos arquivos brutos
 """
 
 import logging
@@ -10,18 +13,22 @@ import sys
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.logging import configure_logging
+from app.services.media.download import DownloadReport, download_pending
+from app.services.media.gating import sync_media_with_classification
+from app.services.media.processor import ProcessReport, process_ready
+from app.services.media.retention import purge_raw_media
 from app.services.whatsapp.ingest import QueueReport, process_pending
 
 logger = logging.getLogger("app.worker")
 
 
 def process_raw_events() -> QueueReport:
-    """Normaliza os webhooks pendentes em mensagens e contatos (sem IA)."""
+    """Normaliza os webhooks pendentes (sem IA) e baixa a mídia logo em seguida."""
     try:
         report = process_pending(get_sessionmaker())
     except Exception as exc:
         logger.error("worker: fila de eventos falhou", extra={"error_type": type(exc).__name__})
-        return QueueReport()
+        report = QueueReport()
     if report.processed or report.retried or report.failed:
         logger.info(
             "worker: fila de eventos",
@@ -31,10 +38,56 @@ def process_raw_events() -> QueueReport:
                 "n_failed": report.failed,
             },
         )
+    download_media()  # a URL da Meta expira: baixar logo
     return report
 
 
-JOBS = {"process-raw": process_raw_events}
+def download_media() -> DownloadReport:
+    try:
+        report = download_pending(get_sessionmaker())
+    except Exception as exc:
+        logger.error("worker: download de mídia falhou", extra={"error_type": type(exc).__name__})
+        return DownloadReport()
+    if any(vars(report).values()):
+        logger.info(
+            "worker: download de mídia", extra={f"n_{k}": v for k, v in vars(report).items()}
+        )
+    return report
+
+
+def process_media() -> ProcessReport:
+    """Aplica a classificação (libera/apaga) e transcreve/lê a mídia de clientes e leads."""
+    factory = get_sessionmaker()
+    try:
+        sync_media_with_classification(factory)
+        report = process_ready(factory)
+    except Exception as exc:
+        logger.error(
+            "worker: processamento de mídia falhou", extra={"error_type": type(exc).__name__}
+        )
+        return ProcessReport()
+    if any(vars(report).values()):
+        logger.info(
+            "worker: processamento de mídia",
+            extra={f"n_{k}": int(v) for k, v in vars(report).items()},
+        )
+    return report
+
+
+def purge_media() -> int:
+    try:
+        return purge_raw_media(get_sessionmaker())
+    except Exception as exc:
+        logger.error("worker: retenção de mídia falhou", extra={"error_type": type(exc).__name__})
+        return 0
+
+
+JOBS = {
+    "process-raw": process_raw_events,
+    "download-media": download_media,
+    "process-media": process_media,
+    "purge-media": purge_media,
+}
 
 
 def main(argv: list[str]) -> int:

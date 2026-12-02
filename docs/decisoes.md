@@ -113,3 +113,50 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - https://docs.360dialog.com/docs/messaging/webhook/webhook-reference
 - https://docs.360dialog.com/docs/messaging/media/upload-retrieve-or-delete-media
 - Não lida (pendente para D13): https://docs.360dialog.com/docs/resources/phone-numbers/coexistence
+
+## 2026-12-01 · Etapa 03 (mídia, transcrição e leitura de documentos)
+
+### D20 · Mídia só é processada para cliente ou lead (decisão da usuária)
+- Toda mídia é baixada e cifrada assim que o evento é processado, para todos os contatos (a URL da Meta expira).
+- Transcrição e leitura (envio a OpenAI/Anthropic) só para contatos `client` ou `lead`. Os demais ficam com status `awaiting_classification`.
+- Quando o contato vira cliente ou lead, a varredura `sync_media_with_classification` (início de cada `process-media`) põe as mídias na fila automaticamente. A etapa 05 e o painel só precisam mudar `classification`/`excluded`.
+- Contato pessoal ou na lista de exclusão: arquivo cifrado e textos extraídos são apagados (`purged`). Mídia pendente desses contatos nem é baixada.
+- Mensagem apagada (D16): a mídia dela recebe o mesmo tratamento (arquivo e textos apagados).
+- **Para a etapa 05:** a classificação usa só o texto das mensagens e o nome do perfil, nunca transcrições. Casos duvidosos vão para a fila "Revisar contatos", e não para a transcrição.
+
+### D21 · Retenção conta a partir do fim do processamento
+- `processed_at` marca o fim: sucesso, falha definitiva ou tipo ignorado. `purge-media` apaga só o arquivo bruto de `processed`, `failed` e `skipped` com `processed_at` mais antigo que `RETENTION_RAW_MEDIA_DAYS`. Os textos ficam.
+- Nunca apaga mídia `pending`, `awaiting_classification` ou `downloaded`.
+- Arquivos são apagados do disco só **depois** do commit no banco. Se o commit falhar, o registro continua apontando para o arquivo.
+
+### D22 · Fernet mantido para arquivos de mídia (revisão da D03)
+- O maior arquivo do WhatsApp tem 100 MB; ~140 MB cifrado cabe na memória do worker. Ganho de um esquema por blocos (AES-GCM em streaming) não compensa a complexidade agora. Rever se o volume crescer.
+
+### D23 · Vídeo, figurinha e outros documentos
+- Vídeo: **só guardado** (decisão da usuária, 2026-12-02). É baixado e cifrado como qualquer mídia, fica `skipped`, sem texto, e segue a retenção. Nada vai para a OpenAI ou a Anthropic.
+- Figurinha: não é baixada (`skipped`).
+- Documentos sem leitor (docx, planilhas etc.): baixados e cifrados, mas sem texto (`skipped`). O arquivo segue a retenção.
+
+### D24 · PDF: pypdf + pypdfium2
+- Texto com `pypdf` (sem IA). Se a média ficar abaixo de `PDF_MIN_CHARS_PER_PAGE` (100), as páginas são renderizadas com `pypdfium2` (wheel própria, sem poppler no sistema) até `PDF_MAX_VISION_PAGES` (20) e enviadas ao `MODEL_FAST`. O excedente fica anotado no texto.
+- Imagens (e páginas) são reduzidas a 1568 px no lado maior e recodificadas em JPEG sem EXIF.
+
+### D25 · Transcrição e visão: detalhes das APIs
+- OpenAI: formatos aceitos flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm; limite de 25 MB por arquivo; `gpt-4o-mini-transcribe` só aceita `response_format=json`; `language` ISO-639-1 (`pt`). O uso pode vir em tokens ou em segundos; gravamos o que vier.
+- O ffmpeg converte para Opus/OGG mono 16 kHz 32 kbit/s quando o formato não é aceito, o arquivo passa de 24 MB ou o áudio passa de `TRANSCRIBE_SEGMENT_SECONDS` (600 s, em trechos). A documentação não informa limite de duração; os trechos são precaução.
+- Anthropic: `MODEL_FAST` com `output_config.effort = "low"` (transcrição fiel, não raciocínio) e saída estruturada (`output_config.format` com JSON Schema) para imagens. `stop_reason = refusal` falha a mídia sem nova tentativa; `max_tokens` conta como erro.
+- **Atenção:** a documentação da OpenAI informa que o `gpt-4o-mini-transcribe` **será desligado em 26/02/2027** e recomenda o `gpt-transcribe`. A troca é só de `MODEL_TRANSCRIBE`, mas afeta custo: decidir com a advogada antes de fevereiro de 2027.
+
+### D26 · Fila de mídia no PostgreSQL e falhas
+- Mesma técnica da D15: `FOR UPDATE SKIP LOCKED`, uma transação por item. O processador usa `FOR NO KEY UPDATE` porque o `UsageLog`, gravado em outra sessão durante a chamada de IA, referencia a linha da mídia.
+- Download: até 6 tentativas (recuo 2 a 32 min). Processamento: até `MEDIA_MAX_ATTEMPTS` (3), recuo 2, 4 min. Esgotadas, `failed` + alerta técnico.
+- Arquivo ilegível ou recusa do modelo: falha de imediato. Chave de API ou ffmpeg ausente: o ciclo é suspenso sem gastar tentativa.
+- `UsageLog` é gravado em sessão própria: o custo fica registrado mesmo se o processamento falhar.
+
+### D27 · Regra de permissão do Claude Code ancorada na raiz
+- A regra `Read(./media/**)` bloqueava `app/services/media/`. A usuária trocou por `Read(/media/**)` e `Read(/data/**)` (relativas à raiz do projeto).
+
+### Referências consultadas (2026-12-01)
+- https://developers.openai.com/api/docs/guides/speech-to-text
+- https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
+- Documentação da API Anthropic (visão, saída estruturada, `effort`), via guia oficial do SDK Python.

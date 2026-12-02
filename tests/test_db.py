@@ -64,8 +64,42 @@ def engine(test_db_url):
 def test_migracao_cria_tabelas_e_pgvector(engine):
     tables = set(inspect(engine).get_table_names())
     assert {"contacts", "messages", "media", "raw_events", "alembic_version"} <= tables
+    assert "usage_logs" in tables
     with engine.connect() as conn:
         assert conn.execute(text("SELECT 1 FROM pg_extension WHERE extname='vector'")).scalar()
+        status = conn.execute(text("SELECT unnest(enum_range(NULL::media_status))::text")).all()
+        assert {"awaiting_classification", "skipped"} <= {r[0] for r in status}
+
+
+def test_downgrade_da_0003_preserva_midias(engine, test_db_url):
+    cfg = _alembic_cfg(test_db_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO contacts (wa_id_hash, wa_id, classification, excluded) "
+                "VALUES ('h-ficticio', 'x', 'unknown', false)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO messages (wamid, contact_id, direction, origin, type, sent_at) "
+                "SELECT 'wamid.FICTICIO.mig', id, 'in', 'api', 'audio', now() FROM contacts"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO media (message_id, status) SELECT id, 'awaiting_classification' "
+                "FROM messages"
+            )
+        )
+    engine.dispose()
+    command.downgrade(cfg, "0002")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT status::text FROM media")).scalar() == "downloaded"
+        assert "usage_logs" not in inspect(engine).get_table_names()
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE media, messages, contacts RESTART IDENTITY CASCADE"))
 
 
 def test_conteudo_fica_cifrado_no_banco(engine):

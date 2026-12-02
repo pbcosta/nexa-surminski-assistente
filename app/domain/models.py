@@ -12,6 +12,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -80,6 +81,10 @@ class MediaStatus(enum.StrEnum):
     PURGED = "purged"
     # Mídia de histórico sem ID (Meta não envia); completada na etapa 04.
     UNAVAILABLE = "unavailable"
+    # Baixada e cifrada, mas o contato ainda não foi classificado como cliente/lead.
+    AWAITING_CLASSIFICATION = "awaiting_classification"
+    # Tipo sem leitor (figurinha, docx etc.): o arquivo fica até a retenção.
+    SKIPPED = "skipped"
 
 
 class RawEvent(Base):
@@ -178,10 +183,51 @@ class Media(TimestampMixin, Base):
     status: Mapped[MediaStatus] = mapped_column(
         _enum(MediaStatus, "media_status"), default=MediaStatus.PENDING, nullable=False
     )
+    # Transcrição do áudio ou texto lido do documento/imagem.
     extracted_text: Mapped[str | None] = mapped_column(EncryptedText)
+    # Imagens: tipo de documento descrito pela IA (ex.: "RG (frente)").
+    doc_description: Mapped[str | None] = mapped_column(EncryptedText)
+    # SHA-256 do arquivo em claro (integridade; conferido com o da Meta).
+    file_sha256: Mapped[str | None] = mapped_column(String(64))
+    file_size: Mapped[int | None] = mapped_column(Integer)
+    duration_seconds: Mapped[float | None] = mapped_column(Float)
+    downloaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fim do processamento (sucesso, falha definitiva ou ignorado). A retenção conta daqui.
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Só o nome da exceção; nunca conteúdo.
+    last_error_type: Mapped[str | None] = mapped_column(String(64))
 
     message: Mapped[Message] = relationship(back_populates="media")
+
+    __table_args__ = (Index("ix_media_status_next", "status", "next_attempt_at"),)
+
+
+class UsageLog(Base):
+    """Uso das APIs de IA por chamada, para o relatório de custos. Sem conteúdo."""
+
+    __tablename__ = "usage_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    service: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    media_id: Mapped[int | None] = mapped_column(
+        ForeignKey("media.id", ondelete="SET NULL"), index=True
+    )
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    audio_seconds: Mapped[float | None] = mapped_column(Float)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    error_type: Mapped[str | None] = mapped_column(String(64))
+
+    __table_args__ = (Index("ix_usage_logs_created", "created_at"),)
 
 
 class HistorySyncChunk(Base):

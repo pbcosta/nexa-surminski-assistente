@@ -4,8 +4,8 @@
 !.env.example
 
 # Dados reais (nunca no repositório)
-data/
-media/
+/data/
+/media/
 *.zip
 
 # Python

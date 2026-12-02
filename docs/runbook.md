@@ -60,5 +60,38 @@ WHATSAPP_WEBHOOK_SECRET=<o mesmo da API> uv run python scripts/simulate_webhook.
 ```
 Nunca use o simulador contra a base de produção.
 
+## Mídia, transcrição e leitura de documentos (etapa 03)
+
+### Fluxo e jobs
+| Job | Quando | O que faz |
+|---|---|---|
+| `process-raw` | a cada `RAW_EVENTS_INTERVAL_SECONDS` | normaliza webhooks e **baixa a mídia** logo em seguida (a URL da Meta vale 5 min; o ID, 7 dias) |
+| `process-media` | a cada `PROCESS_INTERVAL_MINUTES` | aplica a classificação dos contatos à mídia e transcreve/lê a de clientes e leads |
+| `purge-media` | diário, `RETENTION_PURGE_HOUR` (padrão 03:00) | apaga arquivos brutos processados há mais de `RETENTION_RAW_MEDIA_DAYS` dias |
+
+Rodar sob demanda: `docker compose exec worker python -m app.worker.jobs <job>` (também existe `download-media`).
+
+### Status da mídia
+- `pending`: aguardando download. `awaiting_classification`: baixada e cifrada; contato ainda não é cliente/lead.
+- `downloaded`: na fila de processamento. `processed`: texto extraído. `skipped`: guardado sem texto (vídeo, docx, planilha) ou não baixado (figurinha).
+- `failed`: falhou (download: 6 tentativas; processamento: `MEDIA_MAX_ATTEMPTS`). Abre alerta em `system_alerts`.
+- `purged`: arquivo apagado (retenção, ou contato pessoal/excluído).
+
+Consultas úteis (só metadados):
+```sql
+SELECT status, count(*) FROM media GROUP BY 1;
+SELECT id, status, attempts, last_error_type, next_attempt_at FROM media WHERE status IN ('pending','downloaded','failed');
+SELECT date_trunc('month', created_at) AS mes, service, model, sum(input_tokens), sum(output_tokens),
+       sum(audio_seconds), count(*) FILTER (WHERE NOT success) AS erros
+  FROM usage_logs GROUP BY 1, 2, 3 ORDER BY 1;
+```
+Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloaded', attempts = 0, next_attempt_at = NULL WHERE id = <id> AND storage_path IS NOT NULL;` (ou `status = 'pending'` se o download falhou e o ID ainda vale).
+
+### Configuração
+- Chaves: `OPENAI_API_KEY` (áudio) e `ANTHROPIC_API_KEY` (PDF escaneado e imagens), ambas em nome do escritório. Sem chave, o processamento é **suspenso** sem gastar tentativas (aparece `mídia: processamento suspenso` no log).
+- `ffmpeg`/`ffprobe` vêm na imagem Docker. Para rodar os testes reais de áudio no host: `sudo apt install ffmpeg` (sem ele, um teste é pulado).
+- Ajustes: `MEDIA_MAX_ATTEMPTS`, `TRANSCRIBE_LANGUAGE`, `TRANSCRIBE_SEGMENT_SECONDS`, `PDF_MIN_CHARS_PER_PAGE`, `PDF_MAX_VISION_PAGES`, `RETENTION_RAW_MEDIA_DAYS`, `RETENTION_PURGE_HOUR`, `FFMPEG_BIN`, `FFPROBE_BIN`.
+- Arquivos em `MEDIA_DIR/AAAA/MM/<uuid>.bin`, cifrados. Faça backup junto com o banco e com a `ENCRYPTION_KEY`; sem a chave, os arquivos são ilegíveis.
+
 ## Deploy na VPS
 A definir na etapa 13.

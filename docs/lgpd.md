@@ -29,8 +29,24 @@ Papéis: o **escritório Surminski Santos** é o controlador e a **NEXA Intellig
 
 Observação: `raw_events` guarda o webhook inteiro (cifrado), inclusive de contatos que depois forem excluídos. A limpeza desses eventos depois do processamento entra na política de retenção (etapa 12).
 
+## Etapa 03 (mídia, transcrição e leitura de documentos)
+
+| Medida | Onde |
+|---|---|
+| Mídia baixada assim que chega e gravada **cifrada** (Fernet), com permissão 0600. O caminho do arquivo não tem nome nem telefone e também fica cifrado no banco | `app/services/media/storage.py` |
+| Transcrição, texto lido e tipo de documento cifrados em repouso | `Media.extracted_text`, `Media.doc_description` |
+| Conteúdo só vai para terceiros (OpenAI para áudio, Anthropic para PDF escaneado e imagens) quando o contato é **cliente ou lead**. Contato não classificado fica com a mídia cifrada, aguardando | `app/services/media/policy.py`, `processor.py` |
+| Contato pessoal ou na lista de exclusão: arquivo cifrado, transcrição, texto lido, legenda e nome do arquivo são apagados | `app/services/media/gating.py` |
+| Retenção do arquivo bruto conta a partir do fim do processamento (`RETENTION_RAW_MEDIA_DAYS`; 0 = logo após processar). Mídia aguardando classificação nunca é apagada pela retenção | `app/services/media/retention.py` |
+| Áudio em claro só existe num diretório temporário durante a transcrição e é apagado em seguida | `app/services/transcription/audio.py` |
+| Imagens recodificadas em JPEG antes do envio, sem metadados EXIF (ex.: localização da foto) | `app/services/media/images.py` |
+| Uso das APIs (`usage_logs`) registra só modelo, tokens, segundos de áudio e tipo de erro. Nunca conteúdo | `app/services/llm/usage.py` |
+| Prompts de visão tratam o documento como dado, nunca como instrução (proteção contra injeção de comandos em documentos enviados por terceiros) | `app/services/llm/prompts/` |
+
+Terceiros que recebem conteúdo (suboperadores, contas em nome do escritório): **OpenAI** (áudio, modelo `MODEL_TRANSCRIBE`) e **Anthropic** (imagens e PDFs escaneados, modelo `MODEL_FAST`). Confirmar com a advogada as configurações de retenção de dados de cada conta.
+
 ## A implementar nas próximas etapas
 - Classificação automática dos contatos pessoais e tela da lista de exclusão (etapas 05 e 11).
 - Expurgo de `raw_events` processados conforme a retenção (etapa 12).
-- Retenção configurável e remoção de mídias brutas (`RETENTION_RAW_MEDIA_DAYS`) (etapas 03 e 12).
+- Revisão geral da retenção (mídias, `raw_events`, `usage_logs`) e tela de configuração (etapa 12).
 - Login com 2FA no painel (etapa 11).

@@ -60,7 +60,21 @@ class Settings(BaseSettings):
     PROCESS_INTERVAL_MINUTES: int = Field(default=15, ge=1)
     # Normalização dos eventos brutos (sem IA): rápida e barata.
     RAW_EVENTS_INTERVAL_SECONDS: int = Field(default=60, ge=5)
+    # Dias, contados a partir do fim do processamento, para apagar o arquivo bruto.
+    # 0 = apaga no primeiro expurgo depois de processar. Textos extraídos ficam.
     RETENTION_RAW_MEDIA_DAYS: int = Field(default=30, ge=0)
+    RETENTION_PURGE_HOUR: int = Field(default=3, ge=0, le=23)
+
+    # Mídia (etapa 03)
+    MEDIA_MAX_ATTEMPTS: int = Field(default=3, ge=1)
+    TRANSCRIBE_LANGUAGE: str = "pt"
+    # Áudios mais longos são divididos em trechos (segundos).
+    TRANSCRIBE_SEGMENT_SECONDS: int = Field(default=600, ge=30)
+    # PDF com menos caracteres por página que isso é tratado como escaneado.
+    PDF_MIN_CHARS_PER_PAGE: int = Field(default=100, ge=0)
+    PDF_MAX_VISION_PAGES: int = Field(default=20, ge=1)
+    FFMPEG_BIN: str = "ffmpeg"
+    FFPROBE_BIN: str = "ffprobe"
 
     LOG_LEVEL: str = "INFO"
 

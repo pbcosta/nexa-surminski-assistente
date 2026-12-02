@@ -12,6 +12,16 @@ from app.core import crypto
 from app.core.config import get_settings
 
 
+@pytest.fixture
+def media_dir(tmp_path, monkeypatch):
+    """MEDIA_DIR descartável por teste."""
+    path = tmp_path / "midia"
+    path.mkdir()
+    monkeypatch.setenv("MEDIA_DIR", str(path))
+    get_settings.cache_clear()
+    return path
+
+
 @pytest.fixture(autouse=True)
 def _clear_caches():
     get_settings.cache_clear()
@@ -26,6 +36,7 @@ def _clear_caches():
 # de webhooks. Pulada se o Postgres estiver fora do ar (docker compose up -d db).
 
 DATA_TABLES = (
+    "usage_logs",
     "history_sync_chunks",
     "system_alerts",
     "media",
