@@ -49,6 +49,8 @@ CLASS_PT = {
     "client": "cliente",
     "lead": "lead",
     "personal": "pessoal",
+    "supplier_other": "fornecedor ou outro",
+    "uncertain": "a revisar",
 }
 
 
@@ -76,7 +78,11 @@ def _page(request: Request, name: str, **context) -> Response:
 
 @router.get("/arquivos/{name}")
 def asset(name: str) -> Response:
-    types = {"importar.js": "text/javascript", "painel.css": "text/css"}
+    types = {
+        "importar.js": "text/javascript",
+        "contatos.js": "text/javascript",
+        "painel.css": "text/css",
+    }
     if name not in types:
         raise HTTPException(404, headers=NO_STORE)
     content = (WEB / "static" / name).read_bytes()

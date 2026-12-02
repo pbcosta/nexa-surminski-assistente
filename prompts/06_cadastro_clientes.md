@@ -12,3 +12,5 @@ Para contatos `cliente` ou `lead`, extraia e mantenha o cadastro.
 5. Regra de sobrescrita: um valor `confirmado` pela advogada **nunca** é sobrescrito automaticamente. Valor novo diferente vira uma sugestão pendente ("o cliente informou novo endereço em 02/12").
 6. Todo cliente novo nasce com `conferido = false`.
 7. Testes: CPF válido e inválido, endereço espalhado em várias mensagens, dados vindos de foto de RG fictício, conflito com valor confirmado.
+
+> **Expurgo (etapa 05):** toda tabela ligada a contatos ou mensagens precisa de um passo em `PURGE_STEPS` e do nome em `COVERED_TABLES` (`app/services/classification/purge.py`). Cadastro conferido entra em `SAFEGUARDS`. A extração usa o filtro `visible_contact()`.

@@ -6,9 +6,10 @@
   <title>{% block title %}Painel{% endblock %} · Assistente Surminski</title>
   <link rel="stylesheet" href="/painel/arquivos/painel.css">
   <script src="/painel/arquivos/importar.js" defer></script>
+  <script src="/painel/arquivos/contatos.js" defer></script>
 </head>
 <body>
-  <header><a href="/painel/importar">Assistente Surminski · Importar conversa</a></header>
+  <header><nav><a href="/painel/importar">Assistente Surminski · Importar conversa</a> <a href="/painel/contatos">Revisar contatos</a></nav></header>
   <main>{% block main %}{% endblock %}
     <p id="aviso" role="status" aria-live="polite"></p>
   </main>

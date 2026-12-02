@@ -84,6 +84,23 @@ class Settings(BaseSettings):
     # Importação sem confirmação da advogada é descartada depois deste prazo.
     IMPORT_CONFIRM_HOURS: int = Field(default=72, ge=1)
     IMPORT_INTERVAL_SECONDS: int = Field(default=60, ge=5)
+
+    # Classificação de contatos (etapa 05)
+    CLASSIFY_MIN_CONFIDENCE: float = Field(default=0.8, ge=0.5, le=1)
+    CLASSIFY_MIN_MESSAGES: int = Field(default=3, ge=1)
+    CLASSIFY_MAX_WAIT_HOURS: int = Field(default=24, ge=0)
+    CLASSIFY_QUIET_MINUTES: int = Field(default=10, ge=0)
+    CLASSIFY_BATCH: int = Field(default=50, ge=1)
+    CLASSIFY_MAX_ATTEMPTS: int = Field(default=3, ge=1)
+    # Amostra enviada à IA (sempre com CPF, e-mail e telefone mascarados).
+    CLASSIFY_SAMPLE_FIRST: int = Field(default=10, ge=0, le=100)
+    CLASSIFY_SAMPLE_LAST: int = Field(default=30, ge=1, le=100)
+    CLASSIFY_SAMPLE_MAX_CHARS: int = Field(default=9000, ge=500, le=9000)
+    # Prazos declarados no inventário da LGPD: nunca passam de 72 h.
+    PERSONAL_PURGE_GRACE_HOURS: int = Field(default=72, ge=0, le=72)
+    RAW_EVENT_PAYLOAD_RETENTION_HOURS: int = Field(default=0, ge=0, le=72)
+    PURGE_CONTACTS_INTERVAL_SECONDS: int = Field(default=60, ge=5)
+
     FFMPEG_BIN: str = "ffmpeg"
     FFPROBE_BIN: str = "ffprobe"
 

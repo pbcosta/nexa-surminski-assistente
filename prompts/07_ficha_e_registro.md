@@ -10,3 +10,5 @@
 5. Prompts em `app/services/llm/prompts/` (`registro_diario.md`, `ficha_caso.md`) com regras: linguagem objetiva, sem juízo de valor sobre as partes, sem conclusões jurídicas, datas no formato DD/MM/AAAA.
 6. Use cache de prompt para as instruções fixas e registre o uso em `UsageLog`.
 7. Testes com uma conversa fictícia longa (≥ 200 mensagens, com áudios transcritos).
+
+> **Expurgo (etapa 05):** toda tabela ligada a contatos ou mensagens precisa de um passo em `PURGE_STEPS` e do nome em `COVERED_TABLES` (`app/services/classification/purge.py`). Ficha existente entra em `SAFEGUARDS`. Use o filtro `visible_contact()`.

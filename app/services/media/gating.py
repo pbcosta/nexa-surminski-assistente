@@ -4,7 +4,8 @@
 antes de cada ciclo de processamento. Assim, a etapa 05 (classificação) e o
 painel (etapa 11) só precisam mudar `Contact.classification` / `Contact.excluded`:
 - `awaiting_classification` de contato cliente/lead → `downloaded` (entra na fila);
-- mídia de contato pessoal/excluído → arquivo e textos apagados, `purged`;
+- mídia de contato pessoal/excluído → arquivo e textos apagados, `purged`
+  (pessoal em carência: nada é apagado até o prazo);
 - mídia de mensagem apagada (D16) → idem.
 
 `release_for_contact` e `purge_for_contact` fazem o mesmo para um contato só,
@@ -18,11 +19,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.domain.models import Contact, ContactClassification, Media, MediaStatus, Message
-from app.services.media.policy import PROCESSABLE, delete_files, purge_media_row
+from app.domain.models import Contact, Media, MediaStatus, Message
+from app.services.media.policy import delete_files, purge_due_sql, purge_media_row, visible_contact
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +37,8 @@ _PURGEABLE = (
     MediaStatus.FAILED,
     MediaStatus.SKIPPED,
 )
-_BLOCKED = or_(Contact.excluded.is_(True), Contact.classification == ContactClassification.PERSONAL)
 # Mensagem apagada pelo cliente ou pela advogada: a mídia também sai (D16).
 _DELETED = Message.deleted_at.is_not(None)
-_PROCESSABLE = and_(Contact.excluded.is_(False), Contact.classification.in_(PROCESSABLE))
 _BATCH = 200
 
 
@@ -94,8 +93,8 @@ def sync_media_with_classification(
 ) -> GatingReport:
     now = now or datetime.now(UTC)
     with session_factory() as session:
-        purged = _purge(session, now, or_(_BLOCKED, _DELETED))
-        released = _release(session, _PROCESSABLE)
+        purged = _purge(session, now, or_(purge_due_sql(now), _DELETED))
+        released = _release(session, visible_contact())
     report = GatingReport(released=released, purged=purged)
     if released or purged:
         logger.info(
@@ -108,7 +107,7 @@ def sync_media_with_classification(
 def release_for_contact(session_factory: Callable[[], Session], contact_id: int) -> int:
     """Libera para processamento a mídia aguardando de um contato cliente/lead."""
     with session_factory() as session:
-        return _release(session, Contact.id == contact_id, _PROCESSABLE)
+        return _release(session, Contact.id == contact_id, visible_contact())
 
 
 def purge_for_contact(
@@ -117,4 +116,4 @@ def purge_for_contact(
     """Apaga a mídia de um contato pessoal/excluído (arquivo e textos)."""
     now = now or datetime.now(UTC)
     with session_factory() as session:
-        return _purge(session, now, Contact.id == contact_id, _BLOCKED)
+        return _purge(session, now, Contact.id == contact_id, purge_due_sql(now))

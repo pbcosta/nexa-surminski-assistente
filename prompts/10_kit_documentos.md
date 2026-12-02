@@ -6,3 +6,5 @@
 4. Helpers: valor por extenso em PT-BR, data por extenso, endereço completo formatado e qualificação civil (quando houver estado civil e profissão).
 5. Um formulário de complemento (link com token de uso único e validade de 7 dias) permite que o próprio cliente preencha o que faltar, como estado civil, profissão e RG. Os dados entram como `sugerido` até a advogada conferir.
 6. Testes com cadastro fictício para cada área: conferir que o texto do modelo não mudou (diff de parágrafos sem as variáveis).
+
+> **Expurgo (etapa 05):** toda tabela ligada a contatos ou mensagens precisa de um passo em `PURGE_STEPS` e do nome em `COVERED_TABLES` (`app/services/classification/purge.py`). Kit gerado entra em `SAFEGUARDS`.

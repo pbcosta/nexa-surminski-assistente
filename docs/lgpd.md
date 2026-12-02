@@ -27,7 +27,7 @@ Papéis: o **escritório Surminski Santos** é o controlador e a **NEXA Intellig
 | Logs da API e do worker só com IDs e contagens. A query string (`?token=`) é cortada do log de acesso | `app/core/logging.py` |
 | Simulador e fixtures só com dados inventados (CPF gerado, telefones de exemplo) | `scripts/simulate_webhook.py`, `tests/fixtures/webhooks/` |
 
-Observação: `raw_events` guarda o webhook inteiro (cifrado), inclusive de contatos que depois forem excluídos. A limpeza desses eventos depois do processamento entra na política de retenção (etapa 12).
+Observação: desde a etapa 05, o payload de `raw_events` é apagado ao processar (ver abaixo).
 
 ## Etapa 03 (mídia, transcrição e leitura de documentos)
 
@@ -57,8 +57,32 @@ Terceiros que recebem conteúdo (suboperadores, contas em nome do escritório): 
 | Conteúdo apagado no WhatsApp não volta por um export antigo | `pairing.py` |
 | Painel provisório: HTTPS, tempo constante, bloqueio por tentativas, CSRF, sem cache | `app/api/panel_auth.py` |
 
+## Etapa 05 (classificação, carência e exclusão)
+
+| Medida | Onde |
+|---|---|
+| Amostra enviada à IA limitada, só texto, com CPF, e-mail e telefone mascarados | `classification/sample.py` |
+| Motivo da classificação sem dado pessoal e cifrado | `classifier.safe_reason` |
+| Pessoal: bloqueio imediato e nenhum processamento | `media/policy.py`, `ingest.py` |
+| Nenhuma exclusão sem tela de confirmação; confirmação extra para cliente de verdade | `classification/decisions.py` |
+| Auditoria sem conteúdo | `audit_logs` |
+
+### Inventário: prazos
+| Dado | Prazo |
+|---|---|
+| Conteúdo de contato **pessoal** (pela IA) | **cifrado por até 72 h** após a classificação, sem uso, e então apagado (o ciclo do worker acrescenta até ~1 min; se o worker estiver parado, apaga ao voltar) |
+| Pessoal manual e lista de exclusão | apagado em seguida à confirmação (~1 min; aguarda uma transcrição em curso) |
+| Antes da classificação | cifrado, até a IA ou a advogada decidir |
+| Payload de `raw_events` | 0 h por padrão após processar; teto de 72 h, inclusive com falha. Ainda não tentado: até ser processado |
+| Payload de contato bloqueado | não é guardado; em lotes mistos, só os trechos dos outros contatos ficam até processar. Remoção de mensagem (sem conteúdo) passa pela fila na carência |
+| Depois da exclusão | hash do telefone, marcas de bloqueio e auditoria (ID, data, quem) |
+
+**Anthropic** passa a receber a amostra de contatos **ainda não classificados**, que pode ser de conversa pessoal. Nomes e endereços escritos na conversa não são mascarados. **Confirmar com a advogada** antes do uso real.
+
+Limites: backups do banco guardam o conteúdo até expirarem (etapa 12); menções ao contato na conversa de outro contato permanecem.
+
 ## A implementar nas próximas etapas
-- Classificação automática dos contatos pessoais e tela da lista de exclusão (etapas 05 e 11).
-- Expurgo de `raw_events` processados conforme a retenção (etapa 12).
+- Mídia e textos de fornecedor/outro e de contatos a revisar ainda não têm prazo (etapa 12).
+- Backups: prazo e exclusão (etapa 12).
 - Revisão geral da retenção (mídias, `raw_events`, `usage_logs`) e tela de configuração (etapa 12).
 - Login com 2FA no painel (etapa 11).

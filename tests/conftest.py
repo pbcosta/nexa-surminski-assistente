@@ -36,6 +36,7 @@ def _clear_caches():
 # de webhooks. Pulada se o Postgres estiver fora do ar (docker compose up -d db).
 
 DATA_TABLES = (
+    "audit_logs",
     "chat_imports",
     "usage_logs",
     "history_sync_chunks",
@@ -86,3 +87,30 @@ def session_factory(pg_engine):
     with pg_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(DATA_TABLES)} RESTART IDENTITY CASCADE"))
     return sessionmaker(bind=pg_engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def web(session_factory, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.api import panel_auth
+    from app.core.db import get_session
+    from app.main import app
+
+    monkeypatch.setenv("PANEL_USER", "dra")
+    monkeypatch.setenv("PANEL_PASSWORD", "senha-ficticia-longa")
+    panel_auth.limiter.reset()
+
+    def _session():
+        with session_factory() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _session
+    with TestClient(
+        app,
+        base_url="https://painel.test",
+        headers={"Origin": "https://painel.test", "X-Requested-With": "painel"},
+    ) as c:
+        c.auth = ("dra", "senha-ficticia-longa")
+        yield c
+    app.dependency_overrides.clear()

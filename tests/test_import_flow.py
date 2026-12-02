@@ -5,11 +5,8 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.api import panel_auth
-from app.core.db import get_session
 from app.domain.models import (
     ChatImport,
     ChatImportStatus,
@@ -22,7 +19,6 @@ from app.domain.models import (
     MessageOrigin,
     SystemAlert,
 )
-from app.main import app
 from app.services.chat_import import importer, service, staging
 from app.services.chat_import.errors import ImportRefusedError
 from app.services.media import storage
@@ -512,27 +508,6 @@ def test_arquivo_invalido_nao_deixa_rastro(session_factory, media_dir):
 
 
 # ---------------------------------------------------------------- telas
-
-
-@pytest.fixture
-def web(session_factory, monkeypatch):
-    monkeypatch.setenv("PANEL_USER", "dra")
-    monkeypatch.setenv("PANEL_PASSWORD", "senha-ficticia-longa")
-    panel_auth.limiter.reset()
-
-    def _session():
-        with session_factory() as s:
-            yield s
-
-    app.dependency_overrides[get_session] = _session
-    with TestClient(
-        app,
-        base_url="https://painel.test",
-        headers={"Origin": "https://painel.test", "X-Requested-With": "painel"},
-    ) as c:
-        c.auth = ("dra", "senha-ficticia-longa")
-        yield c
-    app.dependency_overrides.clear()
 
 
 def test_tela_fluxo_completo(web, session_factory, media_dir):

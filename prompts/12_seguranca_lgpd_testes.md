@@ -8,3 +8,5 @@ Faça uma revisão completa antes do uso real:
 4. **Varredura de PII:** confirme que logs, traces e mensagens de erro não contêm conteúdo nem dados pessoais.
 5. **Teste de ponta a ponta** com o simulador: histórico de 6 meses (3 fases) + 30 dias de mensagens novas, 15 contatos (10 clientes/leads, 5 pessoais). Verifique: pessoais descartados; cadastro extraído; CPF inválido sinalizado; planilha gerada sem erros; perguntas com citações corretas; kit gerado.
 6. **Relatório de custos:** script que lê `UsageLog` e estima o custo mensal (transcrição + Claude) para a advogada acompanhar.
+
+> **Expurgo (etapa 05):** toda tabela ligada a contatos ou mensagens precisa de um passo em `PURGE_STEPS` e do nome em `COVERED_TABLES` (`app/services/classification/purge.py`). `apagar_cliente` reaproveita esses passos; a tela de confirmação (`apagar_contato.html`) já o sugere.

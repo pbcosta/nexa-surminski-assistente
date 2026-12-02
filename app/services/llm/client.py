@@ -1,4 +1,4 @@
-"""Cliente fino da API Anthropic para visão (imagens e páginas de PDF).
+"""Cliente fino da API Anthropic: visão (imagens e páginas de PDF) e texto curto.
 
 - Modelo vem de `MODEL_FAST` (config). Nenhum nome de modelo fora de `config.py`.
 - Toda chamada grava `UsageLog` (tokens e duração), com sucesso ou com erro.
@@ -83,10 +83,36 @@ def vision_call(
     Com `json_schema`, usa saída estruturada (`output_config.format`) e devolve o
     JSON em texto (o chamador faz `json.loads`).
     """
-    model = get_settings().MODEL_FAST
     content: list[dict[str, Any]] = [_image_block(i) for i in images]
     content.append({"type": "text", "text": instruction})
-    output_config: dict[str, Any] = {"effort": "low"}  # transcrição fiel, não raciocínio
+    return _call(system_prompt, content, service, media_id, session_factory, json_schema, client)
+
+
+def text_call(
+    *,
+    system_prompt: str,
+    text: str,
+    service: str,
+    session_factory: SessionFactory | None,
+    json_schema: dict[str, Any] | None = None,
+    client: anthropic.Anthropic | None = None,
+) -> str:
+    """Envia texto ao MODEL_FAST. Mesmas regras de `vision_call`."""
+    content = [{"type": "text", "text": text}]
+    return _call(system_prompt, content, service, None, session_factory, json_schema, client)
+
+
+def _call(
+    system_prompt: str,
+    content: list[dict[str, Any]],
+    service: str,
+    media_id: int | None,
+    session_factory: SessionFactory | None,
+    json_schema: dict[str, Any] | None,
+    client: anthropic.Anthropic | None,
+) -> str:
+    model = get_settings().MODEL_FAST
+    output_config: dict[str, Any] = {"effort": "low"}  # tarefas diretas, sem raciocínio longo
     if json_schema is not None:
         output_config["format"] = {"type": "json_schema", "schema": json_schema}
 

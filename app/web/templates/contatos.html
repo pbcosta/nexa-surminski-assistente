@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Revisar contatos{% endblock %}
+{% macro classes(id) %}
+<button type="button" data-post="/painel/contatos/{{ id }}/classe" data-corpo='{"classe": "client"}'>Cliente</button>
+<button type="button" data-post="/painel/contatos/{{ id }}/classe" data-corpo='{"classe": "lead"}'>Lead</button>
+<button type="button" data-post="/painel/contatos/{{ id }}/classe" data-corpo='{"classe": "supplier_other"}'>Fornecedor/outro</button>
+<a class="botao" href="/painel/contatos/{{ id }}/apagar?acao=personal">Pessoal…</a>
+<a class="botao" href="/painel/contatos/{{ id }}/apagar?acao=exclude">Excluir…</a>
+{% endmacro %}
+{% block main %}
+<h1>Revisar contatos</h1>
+{% if undone %}
+<p class="destaque" role="alert"><strong>Exclusão desfeita.</strong> As mensagens que chegaram durante a carência não foram gravadas. Para preencher a lacuna, <a href="/painel/importar">importe a conversa exportada</a>.</p>
+{% endif %}
+{% if doomed %}
+<section class="destaque">
+  <h2>Serão apagados</h2>
+  <p>Contatos que a IA considerou pessoais. O conteúdo está bloqueado e cifrado, sem nenhum uso, por até {{ grace_hours }} h.</p>
+  <ul>
+    {% for c, s in doomed %}
+    <li><strong>{{ s.name }}</strong> · {{ s.phone }} · {{ s.total }} mensagens
+      {% if c.classification_reason %}<br>Motivo: {{ c.classification_reason }}{% endif %}
+      <br>{% if c.purge_after %}Apagar em: <strong>{{ c.purge_after | data }}</strong><br>
+      <button type="button" data-post="/painel/contatos/{{ c.id }}/desfazer" data-destino="/painel/contatos?desfeito=true">Desfazer</button>
+      <a class="botao" href="/painel/contatos/{{ c.id }}/apagar?acao=purge_now">Apagar agora…</a>
+      {% else %}Exclusão em andamento.{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<h2>A revisar</h2>
+{% if to_review %}
+<p>Nada destes contatos é processado até a sua decisão.</p>
+<ul>
+  {% for c, s in to_review %}
+  <li><strong>{{ s.name }}</strong> · {{ s.phone }} · {{ s.total }} mensagens
+    {% if c.classification_reason %}<br>Motivo: {{ c.classification_reason }}{% endif %}
+    <br>{{ classes(c.id) }}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nenhum contato a revisar.</p>{% endif %}
+<h2>Outros contatos</h2>
+{% if others %}
+<ul>
+  {% for c in others %}
+  <li><strong>{{ c.saved_name or c.profile_name or "(sem nome)" }}</strong> · {{ c.phone or "(sem telefone)" }} · {{ class_pt[c.classification.value] }}
+    <details><summary>Alterar</summary>{{ classes(c.id) }}</details>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nenhum contato.</p>{% endif %}
+<h2>Lista de exclusão</h2>
+<p>As mensagens destes números são descartadas. Depois de apagado, o sistema não guarda nome nem telefone; para tirar alguém da lista, digite o telefone.</p>
+<form id="exclusao">
+  <label for="fone-exclusao">Telefone com DDD</label>
+  <input id="fone-exclusao" type="tel" required maxlength="40" autocomplete="off">
+  <button type="submit" value="incluir">Incluir na lista</button>
+  <button type="submit" value="remover">Tirar da lista</button>
+</form>
+{% if blocked %}
+<ul>
+  {% for c in blocked %}
+  <li>Contato {{ c.id }} · {% if c.content_purged_at %}apagado em {{ c.content_purged_at | data }}{% else %}exclusão em andamento{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

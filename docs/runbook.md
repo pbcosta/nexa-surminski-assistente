@@ -46,7 +46,7 @@ URL pública: `https://<DOMAIN>/webhooks/whatsapp`. O sistema **só recebe**. N�
 ### Fila de eventos
 - O webhook só grava o evento bruto cifrado. O worker normaliza a cada `RAW_EVENTS_INTERVAL_SECONDS`.
 - Processar agora: `docker compose exec worker python -m app.worker.jobs process-raw`.
-- Eventos com erro: `SELECT id, attempts, last_error_type, next_attempt_at FROM raw_events WHERE NOT processed;`. Depois de 5 tentativas, o evento sai da fila e aparece um alerta em `system_alerts`. Para tentar de novo, depois de corrigir a causa: `UPDATE raw_events SET attempts = 0, next_attempt_at = NULL WHERE id = <id>;`.
+- Eventos com erro: `SELECT id, attempts, last_error_type, next_attempt_at FROM raw_events WHERE NOT processed;`. Depois de 5 tentativas, o evento sai da fila e aparece um alerta em `system_alerts`. Para tentar de novo, depois de corrigir a causa e **dentro de 72 h** da primeira falha (depois disso o payload é apagado; use a importação): `UPDATE raw_events SET attempts = 0, next_attempt_at = NULL WHERE id = <id>;`.
 - Progresso do histórico: `SELECT phase, chunk_order, progress FROM history_sync_chunks ORDER BY 1, 2;`.
 
 ### Simulador (só dados fictícios)
@@ -103,6 +103,17 @@ Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloade
 - Situação (só metadados): `SELECT id, status, attempts, last_error_type, n_new, n_duplicate, n_media FROM chat_imports ORDER BY id DESC;`. Falha: até 3 tentativas; depois o zip é apagado e abre alerta.
 - Erro 429 no painel: aguarde o `Retry-After` (15 min por IP; até 60 s se o IP não for conhecido). Reiniciar a API zera os contadores.
 - **A rede do compose mudou** (sub-rede fixa 172.30.42.0/24). Quem já tinha os serviços no ar precisa de `docker compose down` e `docker compose up -d` (sem `-v`, para não apagar os dados). Se a sub-rede conflitar, troque-a junto com o IP do Caddy e o `--forwarded-allow-ips`.
+
+## Classificação e exclusão de contatos (etapa 05)
+
+**Antes da migração 0005, faça backup.** A primeira varredura do worker apaga, sem volta, o payload dos eventos já processados (conforme `RAW_EVENT_PAYLOAD_RETENTION_HOURS`).
+
+- Tela: `https://<DOMAIN>/painel/contatos`.
+- Jobs: `classify-contacts` (antes de `process-media`, no mesmo ciclo), `purge-contacts` (a cada `PURGE_CONTACTS_INTERVAL_SECONDS`) e `purge-raw-events` (junto com `process-raw`).
+- Variáveis (padrão): `CLASSIFY_MIN_CONFIDENCE` 0.8, `CLASSIFY_MIN_MESSAGES` 3, `CLASSIFY_MAX_WAIT_HOURS` 24, `CLASSIFY_QUIET_MINUTES` 10, `CLASSIFY_BATCH` 50, `CLASSIFY_MAX_ATTEMPTS` 3, `CLASSIFY_SAMPLE_FIRST` 10, `CLASSIFY_SAMPLE_LAST` 30, `CLASSIFY_SAMPLE_MAX_CHARS` 9000, `PERSONAL_PURGE_GRACE_HOURS` 72, `RAW_EVENT_PAYLOAD_RETENTION_HOURS` 0. As duas últimas não passam de 72: acima disso o sistema não inicia.
+- **Semana de conexão do número:** para inspecionar os primeiros eventos reais, a NEXA pode subir `RAW_EVENT_PAYLOAD_RETENTION_HOURS` (até 72). Volte a 0 depois.
+- Situação (só metadados): `SELECT classification, excluded, count(*) FROM contacts GROUP BY 1, 2;` e `SELECT id, purge_after, content_purged_at FROM contacts WHERE purge_after IS NOT NULL OR content_purged_at IS NOT NULL;`.
+- Sem `ANTHROPIC_API_KEY`, a classificação fica suspensa sem gastar tentativas.
 
 ## Deploy na VPS
 A definir na etapa 13.

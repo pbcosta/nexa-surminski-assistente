@@ -20,6 +20,7 @@ from app.domain.models import (
     SystemAlert,
 )
 from app.services.chat_import.archive import ChatArchive
+from app.services.chat_import.errors import BLOCKED_PT, ImportRefusedError
 from app.services.chat_import.pairing import DELETED, PLACEHOLDER, WINDOW, Incoming, pair
 from app.services.chat_import.parser import (
     ParsedChat,
@@ -30,7 +31,7 @@ from app.services.chat_import.parser import (
 from app.services.media import storage
 from app.services.media.download import SKIP_DOWNLOAD_TYPES
 from app.services.media.policy import is_processable
-from app.services.whatsapp.ingest import EXPORT_WAMID_PREFIX, lock_contact_messages
+from app.services.whatsapp.ingest import EXPORT_WAMID_PREFIX, lock_and_check_blocked
 
 
 def _message_type(msg: ParsedMessage) -> str:
@@ -135,7 +136,8 @@ def import_chat(
     `written` recebe os arquivos gravados; em caso de erro, o chamador os apaga.
     """
     now = now or datetime.now(UTC)
-    lock_contact_messages(session, contact.id)
+    if lock_and_check_blocked(session, contact):
+        raise ImportRefusedError(BLOCKED_PT)
     writer = _MediaWriter(archive, contact, now)
     writer.paths = written
     stats: Counter = Counter()

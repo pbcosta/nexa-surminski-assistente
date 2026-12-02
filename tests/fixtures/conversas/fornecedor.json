@@ -1,0 +1,12 @@
+{
+  "mensagens": [
+    "in:Seu pedido de papel chegou à loja",
+    "in:Entregamos amanhã de manhã",
+    "out:Obrigada, pode entregar"
+  ],
+  "resposta": {
+    "classe": "fornecedor_ou_outro",
+    "confianca": 0.9,
+    "motivo_curto": "assunto fictício"
+  }
+}

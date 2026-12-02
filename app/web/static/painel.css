@@ -9,3 +9,7 @@ dt { font-weight: 600; }
 dd { margin: 0 0 .5rem; }
 button, input[type="tel"] { font: inherit; padding: .5rem .9rem; }
 #aviso { font-weight: 600; }
+header a { margin-right: 1rem; }
+.destaque { background: #fff4e0; border: 2px solid #b25e00; border-radius: 6px; padding: .75rem 1rem; }
+.botao { display: inline-block; padding: .4rem .7rem; border: 1px solid #1d2f4a; border-radius: 4px; color: #1d2f4a; }
+li { margin-bottom: .75rem; }

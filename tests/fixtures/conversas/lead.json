@@ -1,0 +1,12 @@
+{
+  "mensagens": [
+    "in:Boa tarde, fui demitida sem receber",
+    "in:Quanto custa uma consulta?",
+    "out:Boa tarde! Posso atender na quinta."
+  ],
+  "resposta": {
+    "classe": "lead",
+    "confianca": 0.92,
+    "motivo_curto": "assunto fictício"
+  }
+}

@@ -58,3 +58,5 @@ Decisão técnica (registre em `docs/decisoes.md`): a conta do escritório é um
     - nenhum log contém token, CPF, e-mail ou telefone.
 
 Critério de aceite: `pytest` e `pre-commit run --all-files` passam; `scripts/autorizar_google.py --help` explica o uso; `docs/decisoes.md` registra a escolha de OAuth com `drive.file`. Termine com o resumo da sessão.
+
+> **Expurgo (etapa 05):** toda tabela ligada a contatos ou mensagens precisa de um passo em `PURGE_STEPS` e do nome em `COVERED_TABLES` (`app/services/classification/purge.py`). O expurgo também tira as linhas da planilha e a reenvia ao Drive.

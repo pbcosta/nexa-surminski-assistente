@@ -44,9 +44,16 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
         r"\1=[REDACTED]",
     ),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]"),
-    (re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), "[CPF]"),
+    (re.compile(r"(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-./\s]?\d{2}(?!\d)"), "[CPF]"),
+    (re.compile(r"(?<!\w)\+\d[\d\s().-]{8,18}\d(?!\w)"), "[TELEFONE]"),
     (
-        re.compile(r"(?<!\w)(?:\+?55[\s-]?)?\(?\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}(?!\w)"),
+        re.compile(
+            r"(?<!\w)(?:\+?55[\s.-]*)?\(?0?\d{2}\)?[\s.-]*(?:9[\s.-]?)?\d{4}[\s.-]*\d{4}(?!\w)"
+        ),
+        "[TELEFONE]",
+    ),
+    (  # celular sem DDD
+        re.compile(r"(?<!\w)9[\s.-]?\d{4}[\s.-]?\d{4}(?!\w)"),
         "[TELEFONE]",
     ),
 ]

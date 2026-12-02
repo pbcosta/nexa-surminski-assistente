@@ -1,0 +1,12 @@
+{
+  "mensagens": [
+    "in:Doutora, assinei a procuração ontem",
+    "out:Ótimo, recebi o contrato de honorários também",
+    "in:E a audiência de terça está de pé?"
+  ],
+  "resposta": {
+    "classe": "cliente",
+    "confianca": 0.96,
+    "motivo_curto": "assunto fictício"
+  }
+}

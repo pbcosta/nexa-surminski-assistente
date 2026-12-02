@@ -194,3 +194,38 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - https://raw.githubusercontent.com/KnugiHK/WhatsApp-Chat-Exporter/main/Whatsapp_Chat_Exporter/exported_handler.py
 - Resumos de busca (páginas não abertas): https://www.threadrecap.com/en/blog/whatsapp-export-timestamp-formats , https://github.com/rwxce/memory-archive/pull/6 , https://github.com/ooshimakenji/whatsapp-organizer , https://github.com/t-leribeiro/palantir/pull/8
 - Código do `ProxyHeadersMiddleware` do uvicorn instalado.
+
+## 2026-12-02 · Etapa 05 (classificação de contatos)
+
+### D33 · Classes, limiar e fila de revisão
+- `cliente`→`client`, `lead`→`lead`, `pessoal`→`personal`, `fornecedor_ou_outro`→`supplier_other`, `incerto`→`uncertain`. A IA só decide contato `unknown` e só promove `lead`; nunca mexe em decisão da advogada.
+- Abaixo de `CLASSIFY_MIN_CONFIDENCE` (0,8), em qualquer classe: "Revisar contatos", nunca exclusão. O mesmo para recusa, falhas esgotadas e conversa sem texto (esta sem chamar a IA).
+- Espera 3 mensagens com texto (ou 24 h) e 10 min sem mensagem nova, para não decidir no meio do histórico.
+- A chamada ocorre sem trava; se algo mudou no meio, o resultado é descartado.
+
+### D34 · Amostra mínima e mascarada
+- Primeiras 10 e últimas 30 mensagens, até 9.000 caracteres, só texto digitado e nome do perfil (D20). CPF, e-mail e telefone mascarados por `mask_text` antes de qualquer corte. A regra do log foi ampliada (CPF com espaços, 9 separado, sem DDD, internacional) e continua uma só.
+- Limites: nome e endereço escritos na conversa não são mascarados; um CPF partido em duas mensagens não é reconhecido.
+
+### D35 · Carência de 72 h para pessoal pela IA (decisão da usuária; ajusta D20)
+- Motivo: a exclusão é irreversível e a Meta não reenvia o histórico. `PERSONAL_PURGE_GRACE_HOURS`, máximo 72.
+- Na carência: cifrado, sem download, transcrição, envio ou busca; mensagens novas descartadas; remoções feitas no WhatsApp continuam valendo. Desfazer leva para revisão.
+- Pessoal manual, exclusão e "Apagar agora": sem carência, só após confirmação no servidor (totais conferidos; 409 se a conversa mudou).
+- Confirmação extra (digitar EXCLUIR) para quem é ou já foi cliente/lead (`ever_client_or_lead`) ou tem `SAFEGUARDS`.
+
+### D36 · O que sobra depois do expurgo
+- Hash do telefone, marcas de bloqueio e `audit_logs` (ação, ID, quem, quando). `contacts.wa_id` passou a ser anulável. A lista mostra só ID e data; para tirar alguém, a advogada digita o telefone, e o contato renasce do zero.
+- `downgrade` para 0004 é recusado se houver contato só com hash (perderia o bloqueio).
+- O número e o nome do contato citados na conversa de **outro** contato são conteúdo desse outro e não são apagados.
+
+### D37 · Prazo do payload de `raw_events` (decisão da usuária; ajusta D14 e D15)
+- `RAW_EVENT_PAYLOAD_RETENTION_HOURS`: padrão 0 (esvazia ao processar), máximo 72. O hash do corpo original fica, e a idempotência não muda. Na **semana de conexão do número**, a NEXA pode subir o valor para inspecionar os primeiros eventos reais e depois voltar a 0.
+- Com falha: até o sucesso, com teto de 72 h desde a primeira falha (`first_failed_at` não reinicia). Não tentado: não vence, porque apagar perderia mensagem nunca lida.
+- Contato bloqueado: trechos removidos no recebimento e, se o bloqueio veio depois, dos payloads guardados. Lote misto mantém o que é dos outros. Formato não interpretável que cite bloqueado: descartado, com alerta.
+- Ajuste ao plano: depois da remoção, o payload só é descartado se o bloqueado ainda for parte da conversa. Telefone citado no texto de outro contato não derruba a mensagem desse outro.
+
+### D38 · Lead → cliente
+- Filtro local por expressões decide se vale chamar a IA; só ela promove, com `cliente` ≥ 0,8 ("assinei" pode ser a rescisão). Limite aceito: sinal só em áudio não promove (D20).
+
+### D39 · Travas
+- Toda gravação trava o contato e relê o bloqueio. O expurgo espera as gravações em curso e limpa os eventos brutos fora da transação do contato (evita impasse com a fila).

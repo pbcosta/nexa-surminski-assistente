@@ -1,0 +1,12 @@
+{
+  "mensagens": [
+    "in:Oi",
+    "in:Tudo bem?",
+    "out:Tudo, e você?"
+  ],
+  "resposta": {
+    "classe": "incerto",
+    "confianca": 0.6,
+    "motivo_curto": "assunto fictício"
+  }
+}

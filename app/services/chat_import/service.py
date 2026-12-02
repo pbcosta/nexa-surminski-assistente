@@ -12,7 +12,13 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.domain.models import ChatImport, ChatImportStatus, Contact, ContactClassification
+from app.domain.models import (
+    ChatImport,
+    ChatImportStatus,
+    ClassificationSource,
+    Contact,
+    ContactClassification,
+)
 from app.services.chat_import import staging
 from app.services.chat_import.archive import ChatArchive
 from app.services.chat_import.contacts import (
@@ -20,7 +26,7 @@ from app.services.chat_import.contacts import (
     phone_variants,
     suggestions_by_name,
 )
-from app.services.chat_import.errors import ImportRefusedError
+from app.services.chat_import.errors import BLOCKED_PT, ImportRefusedError
 from app.services.chat_import.importer import import_chat
 from app.services.chat_import.parser import ParsedChat, parse_chat
 from app.services.media.policy import delete_files, is_blocked
@@ -30,10 +36,6 @@ logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 ORPHAN_AGE = timedelta(hours=24)
-BLOCKED_PT = (
-    "Este contato está na lista de exclusão ou é pessoal. A conversa não foi importada e o "
-    "arquivo foi apagado."
-)
 
 
 @dataclass
@@ -235,9 +237,13 @@ def confirm(
     if is_blocked(contact):
         _refuse_blocked(session, item)
     if classification in ("client", "lead") and (
-        contact.classification == ContactClassification.UNKNOWN
+        contact.classification in (ContactClassification.UNKNOWN, ContactClassification.UNCERTAIN)
     ):
         contact.classification = ContactClassification(classification)
+        contact.classification_source = ClassificationSource.MANUAL
+        contact.classification_confidence = None
+        contact.classification_reason = None
+        contact.classified_at = datetime.now(UTC)
     item.contact_id = contact.id
     item.status = ChatImportStatus.QUEUED
     session.commit()

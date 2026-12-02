@@ -24,7 +24,7 @@ from sqlalchemy import (
 from sqlalchemy import (
     text as sa_text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
 from app.core.crypto import EncryptedText
 
@@ -59,6 +59,13 @@ class ContactClassification(enum.StrEnum):
     CLIENT = "client"
     LEAD = "lead"
     PERSONAL = "personal"
+    SUPPLIER_OTHER = "supplier_other"
+    UNCERTAIN = "uncertain"  # fila "Revisar contatos"
+
+
+class ClassificationSource(enum.StrEnum):
+    AI = "ai"
+    MANUAL = "manual"
 
 
 class MessageDirection(enum.StrEnum):
@@ -95,7 +102,8 @@ class RawEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="webhook")
     provider: Mapped[str | None] = mapped_column(String(32))
-    payload: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    # Vazio depois do prazo (RAW_EVENT_PAYLOAD_RETENTION_HOURS) ou se o contato é bloqueado.
+    payload: Mapped[str | None] = mapped_column(EncryptedText)
     # HMAC do payload em claro: evita duplicatas sem permitir confirmar conteúdo.
     payload_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     received_at: Mapped[datetime] = mapped_column(
@@ -108,6 +116,8 @@ class RawEvent(Base):
     # Só o nome da exceção; nunca conteúdo.
     last_error_type: Mapped[str | None] = mapped_column(String(64))
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # O teto de 72 h do payload com falha conta daqui e não reinicia.
+    first_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_raw_events_unprocessed", "processed", "received_at"),)
 
@@ -117,7 +127,8 @@ class Contact(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     wa_id_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    wa_id: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    # Vazio depois do expurgo: só o hash fica, para descartar mensagens futuras.
+    wa_id: Mapped[str | None] = mapped_column(EncryptedText)
     phone: Mapped[str | None] = mapped_column(EncryptedText)
     profile_name: Mapped[str | None] = mapped_column(EncryptedText)
     # Nome salvo na agenda do app WhatsApp Business (smb_app_state_sync).
@@ -129,8 +140,33 @@ class Contact(TimestampMixin, Base):
         nullable=False,
     )
     excluded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    classification_source: Mapped[ClassificationSource | None] = mapped_column(
+        _enum(ClassificationSource, "classification_source")
+    )
+    classification_confidence: Mapped[float | None] = mapped_column(Float)
+    classification_reason: Mapped[str | None] = mapped_column(EncryptedText)
+    classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Última mensagem já considerada (marca d'água da promoção lead → cliente).
+    classified_up_to_message_id: Mapped[int | None] = mapped_column(Integer)
+    classify_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    classify_next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Já foi cliente ou lead: apagar exige confirmação extra.
+    ever_client_or_lead: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_text("false"), nullable=False
+    )
+    # Fim da carência (só pessoal pela IA). Pessoal sem prazo = apagar já.
+    purge_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    content_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     messages: Mapped[list["Message"]] = relationship(back_populates="contact")
+
+    @validates("classification")
+    def _remember_client_or_lead(self, _key, value):
+        if value in (ContactClassification.CLIENT, ContactClassification.LEAD):
+            self.ever_client_or_lead = True
+        return value
 
 
 class Message(Base):
@@ -290,6 +326,20 @@ class ChatImport(TimestampMixin, Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_chat_imports_status_next", "status", "next_attempt_at"),)
+
+
+class AuditLog(Base):
+    """Trilha de decisões sobre contatos. Sem conteúdo, nome ou telefone."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    contact_id: Mapped[int | None] = mapped_column(Integer)  # sem FK: sobrevive ao contato
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class SystemAlert(Base):

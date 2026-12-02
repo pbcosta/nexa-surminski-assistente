@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Confirmar exclusão{% endblock %}
+{% block main %}
+<h1>{{ titulo }}</h1>
+<dl>
+  <dt>Contato</dt><dd>{{ s.name }} · {{ s.phone }} · {{ classe }}</dd>
+  <dt>Mensagens</dt><dd>{{ s.total }}</dd>
+  <dt>Período</dt><dd>{% if s.first_at %}{{ s.first_at | data }} a {{ s.last_at | data }}{% else %}sem mensagens{% endif %}</dd>
+</dl>
+<p class="destaque"><strong>Não tem volta.</strong> Mensagens, áudios, documentos e transcrições deste contato serão apagados, e as mensagens futuras serão descartadas.</p>
+<form id="apagar" data-id="{{ s.contact_id }}" data-acao="{{ acao }}" data-total="{{ s.total }}" data-ultima="{{ s.last_message_id }}">
+  {% if s.needs_extra %}
+  <p class="destaque"><strong>Atenção: este contato é ou já foi cliente ou lead, ou tem cadastro no sistema.</strong> Para apagar um cliente de verdade, o caminho certo é o fluxo <code>apagar_cliente</code>, que ainda não está disponível (etapa 12). Se puder, espere.</p>
+  <label for="palavra">Para continuar mesmo assim, digite {{ palavra }}</label>
+  <input id="palavra" type="text" required maxlength="20" autocomplete="off">
+  {% endif %}
+  <label><input id="ciente" type="checkbox" required> Conferi o contato e sei que não tem volta</label>
+  <button type="submit">{{ titulo }}</button>
+  <a class="botao" href="/painel/contatos">Cancelar</a>
+</form>
+{% endblock %}

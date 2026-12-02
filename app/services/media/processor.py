@@ -20,11 +20,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.domain.models import Media, MediaStatus, Message
+from app.domain.models import Contact, Media, MediaStatus, Message
 from app.services.llm.client import LLMConfigError, LLMRefusalError
 from app.services.media import storage
 from app.services.media.documents import (
@@ -33,7 +33,14 @@ from app.services.media.documents import (
     read_pdf,
 )
 from app.services.media.images import ImageReadError
-from app.services.media.policy import delete_files, is_blocked, is_processable, purge_media_row
+from app.services.media.policy import (
+    delete_files,
+    in_grace_sql,
+    is_blocked,
+    is_processable,
+    is_purge_due,
+    purge_media_row,
+)
 from app.services.transcription.audio import TranscriptionConfigError, base_mime, transcribe
 from app.services.whatsapp.ingest import create_alert
 
@@ -53,6 +60,7 @@ class ProcessReport:
     skipped: int = 0
     retried: int = 0
     failed: int = 0
+    held: int = 0
     returned: int = 0  # contato deixou de ser cliente/lead: volta a aguardar
     purged: int = 0
     suspended: bool = False
@@ -76,14 +84,17 @@ def _claim_next(session: Session, now: datetime) -> Media | None:
     # a chamada de IA, referencia esta linha (FK) e não pode ficar bloqueado.
     return session.scalar(
         select(Media)
+        .join(Message, Media.message_id == Message.id)
+        .join(Contact, Message.contact_id == Contact.id)
         .where(
+            not_(in_grace_sql(now)),  # carência: nem processa, nem apaga
             Media.status == MediaStatus.DOWNLOADED,
             Media.attempts < get_settings().MEDIA_MAX_ATTEMPTS,
             or_(Media.next_attempt_at.is_(None), Media.next_attempt_at <= now),
         )
         .order_by(Media.id)
         .limit(1)
-        .with_for_update(skip_locked=True, key_share=True)
+        .with_for_update(of=Media, skip_locked=True, key_share=True)
     )
 
 
@@ -142,6 +153,9 @@ def process_one(
     message: Message = media.message
     contact = message.contact
 
+    if is_blocked(contact) and not is_purge_due(contact, now):
+        session.rollback()  # entrou em carência agora: fica como está
+        return "held"
     if is_blocked(contact) or message.deleted_at is not None:
         path = purge_media_row(media, now)
         session.commit()

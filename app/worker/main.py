@@ -3,8 +3,10 @@
 - heartbeat: confirma acesso ao banco (a cada PROCESS_INTERVAL_MINUTES);
 - process_raw_events: normaliza os webhooks recebidos e baixa a mídia (a cada
   RAW_EVENTS_INTERVAL_SECONDS);
-- process_media: aplica a classificação à mídia e transcreve/lê a de clientes e
+- process_media: classifica contatos, aplica a classificação à mídia e transcreve/lê a de clientes e
   leads (a cada PROCESS_INTERVAL_MINUTES);
+- purge_contacts: apaga pessoais vencidos e excluídos (a cada
+  PURGE_CONTACTS_INTERVAL_SECONDS);
 - import_chats: importa conversas exportadas (a cada IMPORT_INTERVAL_SECONDS);
 - purge_media: retenção dos arquivos brutos (diário, RETENTION_PURGE_HOUR).
 """
@@ -17,7 +19,13 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.logging import configure_logging
-from app.worker.jobs import import_chats, process_media, process_raw_events, purge_media
+from app.worker.jobs import (
+    import_chats,
+    process_media,
+    process_raw_events,
+    purge_contacts,
+    purge_media,
+)
 
 logger = logging.getLogger("app.worker")
 
@@ -64,6 +72,14 @@ def main() -> None:
         "interval",
         seconds=settings.IMPORT_INTERVAL_SECONDS,
         id="import_chats",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        purge_contacts,
+        "interval",
+        seconds=settings.PURGE_CONTACTS_INTERVAL_SECONDS,
+        id="purge_contacts",
         max_instances=1,
         coalesce=True,
     )

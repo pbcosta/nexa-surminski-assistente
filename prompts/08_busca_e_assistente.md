@@ -14,3 +14,5 @@ Pergunta típica: "Entre na conversa com a Paloma e encontre o que ela disse sob
 6. Cada citação no painel abre a mensagem original no contexto (5 mensagens antes e 5 depois) e permite ouvir o áudio enquanto ele existir.
 7. Registre as perguntas (`Question`) sem o conteúdo da resposta nos logs técnicos.
 8. Testes de avaliação: 20 perguntas fictícias com resposta esperada e mensagem de origem esperada. Meça acerto de citação e taxa de "não encontrei" correta.
+
+> **Expurgo (etapa 05):** toda tabela ligada a contatos ou mensagens precisa de um passo em `PURGE_STEPS` e do nome em `COVERED_TABLES` (`app/services/classification/purge.py`). Inclui índices e embeddings. Busca e assistente usam o filtro `visible_contact()`.

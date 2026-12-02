@@ -157,3 +157,52 @@ def test_downgrade_e_upgrade(engine, test_db_url):
     assert "contacts" not in inspect(engine).get_table_names()
     command.upgrade(cfg, "head")
     assert "contacts" in inspect(engine).get_table_names()
+
+
+def test_migracao_0005_preserva_decisoes_e_volta(engine, test_db_url):
+    cfg = _alembic_cfg(test_db_url)
+    engine.dispose()
+    command.downgrade(cfg, "0004")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO contacts (wa_id_hash, wa_id, classification, excluded) VALUES "
+                "('a', 'x', 'lead', false), ('b', 'x', 'unknown', false)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO raw_events (source, payload, payload_hash, processed, attempts) "
+                "VALUES ('webhook', 'p1', 'h1', true, 0), ('webhook', 'p2', 'h2', false, 2)"
+            )
+        )
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT classification_source::text, ever_client_or_lead FROM contacts "
+                "ORDER BY wa_id_hash"
+            )
+        ).all()
+        assert [tuple(r) for r in rows] == [("manual", True), (None, False)]
+        rows = conn.execute(
+            text("SELECT payload, first_failed_at FROM raw_events ORDER BY payload_hash")
+        ).all()
+        assert rows[0] == ("p1", None) and rows[1][1] is not None
+        conn.execute(text("UPDATE contacts SET classification = 'uncertain' WHERE wa_id_hash='a'"))
+        conn.execute(text("UPDATE contacts SET wa_id = NULL, excluded = true WHERE wa_id_hash='b'"))
+    engine.dispose()
+    with pytest.raises(RuntimeError):  # perderia o bloqueio
+        command.downgrade(cfg, "0004")
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM contacts WHERE wa_id_hash = 'b'"))
+        conn.execute(text("UPDATE raw_events SET payload = NULL WHERE payload_hash = 'h1'"))
+    engine.dispose()
+    command.downgrade(cfg, "0004")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT classification::text FROM contacts")).scalar() == "unknown"
+        assert conn.execute(text("SELECT count(*) FROM raw_events")).scalar() == 1
+    engine.dispose()
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE media, messages, contacts, raw_events CASCADE"))

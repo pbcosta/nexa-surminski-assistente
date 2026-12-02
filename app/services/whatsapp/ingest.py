@@ -37,6 +37,7 @@ from app.domain.models import (
     SystemAlert,
 )
 from app.services.chat_import.pairing import WINDOW, Incoming, pair
+from app.services.media.policy import is_blocked
 from app.services.whatsapp.normalize import (
     Alert,
     ContactNameSync,
@@ -48,6 +49,7 @@ from app.services.whatsapp.normalize import (
     NormalizeResult,
     normalize,
 )
+from app.services.whatsapp.raw_retention import clean, finish_payload
 
 logger = logging.getLogger(__name__)
 
@@ -95,9 +97,18 @@ def lock_contact_messages(session: Session, contact_id: int) -> None:
 
 def _blocked(contact: Contact | None) -> bool:
     """Contato na lista de exclusão ou pessoal: o conteúdo é descartado."""
-    return contact is not None and (
-        contact.excluded or contact.classification == ContactClassification.PERSONAL
-    )
+    return contact is not None and is_blocked(contact)
+
+
+def lock_and_check_blocked(session: Session, contact: Contact) -> bool:
+    """Trava o contato e relê: o bloqueio pode ter saído enquanto esperávamos.
+
+    Depois de um bloqueio confirmado, nenhuma gravação passa daqui; o expurgo espera
+    as que já tinham passado.
+    """
+    lock_contact_messages(session, contact.id)
+    session.refresh(contact)
+    return is_blocked(contact)
 
 
 # ---------------------------------------------------------------- mensagens
@@ -165,10 +176,12 @@ def _insert_message(
         stats["blocked"] += 1
         return
     contact = contact or get_or_create_contact(session, item.wa_id)
+    if lock_and_check_blocked(session, contact):
+        stats["blocked"] += 1
+        return
     if item.profile_name and contact.profile_name != item.profile_name:
         contact.profile_name = item.profile_name
 
-    lock_contact_messages(session, contact.id)
     if _adopt_export(session, item, contact.id, raw_event_id):
         stats["adopted_export"] += 1
         return
@@ -208,6 +221,9 @@ def _apply_history_media(
     if msg is None:
         _insert_message(session, data, raw_event_id, stats)
         return
+    if lock_and_check_blocked(session, msg.contact):
+        stats["blocked"] += 1
+        return
     if data.media is not None:
         pending = [m for m in msg.media if m.status == MediaStatus.UNAVAILABLE]
         if pending:
@@ -230,9 +246,15 @@ def _apply_history_media(
 def _apply_edit(session: Session, item: MessageEdit, strict: bool, stats: Counter) -> None:
     msg = _find_message(session, item.original_wamid)
     if msg is None:
+        if _blocked(_find_contact(session, item.wa_id)):
+            stats["blocked"] += 1
+            return
         if strict:
             raise OriginalNotYetReceivedError
         stats["orphan"] += 1
+        return
+    if lock_and_check_blocked(session, msg.contact):
+        stats["blocked"] += 1
         return
     if msg.deleted_at is not None:
         return
@@ -246,10 +268,14 @@ def _apply_edit(session: Session, item: MessageEdit, strict: bool, stats: Counte
 def _apply_revoke(session: Session, item: MessageRevoke, strict: bool, stats: Counter) -> None:
     msg = _find_message(session, item.original_wamid)
     if msg is None:
+        if _blocked(_find_contact(session, item.wa_id)):
+            stats["blocked"] += 1
+            return
         if strict:
             raise OriginalNotYetReceivedError
         stats["orphan"] += 1
         return
+    # Vale também na carência: o texto apagado não pode voltar no "Desfazer".
     # O registro fica (para a linha do tempo), mas o conteúdo apagado é descartado.
     msg.text = None
     msg.original_text = None
@@ -268,12 +294,15 @@ def _apply_contact_sync(session: Session, item: ContactNameSync, stats: Counter)
         stats["blocked"] += 1
         return
     if item.action == "remove":
-        if contact is not None:
+        if contact is not None and not lock_and_check_blocked(session, contact):
             contact.saved_name = None
             contact.saved_name_removed_at = item.at
             stats["contact_remove"] += 1
         return
     contact = contact or get_or_create_contact(session, item.wa_id)
+    if lock_and_check_blocked(session, contact):
+        stats["blocked"] += 1
+        return
     contact.saved_name = item.saved_name
     contact.saved_name_removed_at = None
     stats["contact_add"] += 1
@@ -354,6 +383,7 @@ def _claim_next(session: Session, now: datetime) -> RawEvent | None:
         select(RawEvent)
         .where(
             RawEvent.processed.is_(False),
+            RawEvent.payload.is_not(None),
             RawEvent.attempts < MAX_ATTEMPTS,
             or_(RawEvent.next_attempt_at.is_(None), RawEvent.next_attempt_at <= now),
         )
@@ -364,6 +394,7 @@ def _claim_next(session: Session, now: datetime) -> RawEvent | None:
 
 
 def _mark_done(session: Session, event: RawEvent, now: datetime) -> None:
+    finish_payload(session, event)
     event.processed = True
     event.processed_at = now
     event.last_error_type = None
@@ -381,7 +412,7 @@ def process_one(session: Session, now: datetime | None = None) -> str | None:
     final_attempt = event.attempts + 1 >= MAX_ATTEMPTS
     try:
         with session.begin_nested():
-            result = normalize(json.loads(event.payload))
+            result = normalize(json.loads(event.payload or "{}"))
             stats = apply(session, result, event_id, strict=not final_attempt)
         _mark_done(session, event, now)
         if stats["orphan"]:
@@ -402,6 +433,7 @@ def process_one(session: Session, now: datetime | None = None) -> str | None:
         return "processed"
     except Exception as exc:
         event.attempts += 1
+        event.first_failed_at = event.first_failed_at or now
         event.last_error_type = type(exc).__name__[:64]
         if event.attempts >= MAX_ATTEMPTS:
             event.next_attempt_at = None
@@ -447,17 +479,36 @@ def process_pending(
     return report
 
 
+def _payload_to_store(session: Session, body: bytes) -> tuple[str | None, bool]:
+    """Nada de contato bloqueado é guardado. Na dúvida, o evento inteiro vai para a fila."""
+    text = body.decode("utf-8")
+    try:
+        payload = json.loads(text)
+        outcome, cleaned = clean(session, payload)
+    except ValueError:
+        return text, False
+    if outcome == "redacted":
+        return json.dumps(cleaned, ensure_ascii=False), False
+    if outcome == "empty":
+        return None, True
+    if outcome == "unsafe":
+        logger.warning("evento com contato bloqueado em formato desconhecido; segue na fila")
+    return text, False
+
+
 def store_raw_event(session: Session, body: bytes, provider: str) -> tuple[int | None, bool]:
     """Grava o corpo bruto cifrado, idempotente. Devolve (id, duplicado)."""
-    payload_hash = hmac_digest(body)
+    payload_hash = hmac_digest(body)  # sempre do corpo original
+    payload, done = _payload_to_store(session, body)
     row_id = session.scalar(
         pg_insert(RawEvent)
         .values(
             source="webhook",
             provider=provider,
-            payload=body.decode("utf-8"),
+            payload=payload,
             payload_hash=payload_hash,
-            processed=False,
+            processed=done,
+            processed_at=datetime.now(UTC) if done else None,
             attempts=0,
         )
         .on_conflict_do_nothing(index_elements=["payload_hash"])

@@ -1,0 +1,12 @@
+{
+  "mensagens": [
+    "in:Levo a sobremesa no domingo",
+    "out:Perfeito, as crianças estão animadas",
+    "in:Beijo, até lá"
+  ],
+  "resposta": {
+    "classe": "pessoal",
+    "confianca": 0.95,
+    "motivo_curto": "assunto fictício"
+  }
+}

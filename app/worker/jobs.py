@@ -4,6 +4,9 @@ Uso sob demanda (console do servidor):
     python -m app.worker.jobs process-raw      # webhooks → mensagens + download de mídia
     python -m app.worker.jobs download-media   # só o download de mídia pendente
     python -m app.worker.jobs process-media    # classificação aplicada + transcrição/leitura
+    python -m app.worker.jobs classify-contacts  # só a classificação de contatos
+    python -m app.worker.jobs purge-contacts     # apaga pessoais vencidos e excluídos
+    python -m app.worker.jobs purge-raw-events   # prazo do payload dos eventos brutos
     python -m app.worker.jobs process-imports  # conversas exportadas (etapa 04)
     python -m app.worker.jobs purge-media      # retenção dos arquivos brutos
 """
@@ -15,11 +18,14 @@ from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.logging import configure_logging
 from app.services.chat_import.service import ImportReport, process_imports
+from app.services.classification.purge import purge_due_contacts
+from app.services.classification.service import ClassifyReport, classify_pending
 from app.services.media.download import DownloadReport, download_pending
 from app.services.media.gating import sync_media_with_classification
 from app.services.media.processor import ProcessReport, process_ready
 from app.services.media.retention import purge_raw_media
 from app.services.whatsapp.ingest import QueueReport, process_pending
+from app.services.whatsapp.raw_retention import purge_raw_events
 
 logger = logging.getLogger("app.worker")
 
@@ -40,6 +46,7 @@ def process_raw_events() -> QueueReport:
                 "n_failed": report.failed,
             },
         )
+    purge_raw()
     download_media()  # a URL da Meta expira: baixar logo
     return report
 
@@ -58,7 +65,8 @@ def download_media() -> DownloadReport:
 
 
 def process_media() -> ProcessReport:
-    """Aplica a classificação (libera/apaga) e transcreve/lê a mídia de clientes e leads."""
+    """Classifica contatos, aplica a classe à mídia e lê a de clientes e leads."""
+    classify_contacts()  # antes: libera ou bloqueia a mídia já neste ciclo
     factory = get_sessionmaker()
     try:
         sync_media_with_classification(factory)
@@ -93,6 +101,36 @@ def import_chats() -> ImportReport:
     return report
 
 
+def classify_contacts() -> ClassifyReport:
+    try:
+        report = classify_pending(get_sessionmaker())
+    except Exception as exc:
+        logger.error("worker: classificação falhou", extra={"error_type": type(exc).__name__})
+        return ClassifyReport()
+    if any(vars(report).values()):
+        logger.info("worker: classificação", extra={f"n_{k}": v for k, v in vars(report).items()})
+    return report
+
+
+def purge_contacts() -> int:
+    """Apaga o conteúdo de pessoais (carência vencida) e excluídos. Sem IA."""
+    try:
+        return purge_due_contacts(get_sessionmaker())
+    except Exception as exc:
+        logger.error("worker: expurgo falhou", extra={"error_type": type(exc).__name__})
+        return 0
+
+
+def purge_raw() -> int:
+    try:
+        return purge_raw_events(get_sessionmaker())
+    except Exception as exc:
+        logger.error(
+            "worker: prazo dos eventos brutos falhou", extra={"error_type": type(exc).__name__}
+        )
+        return 0
+
+
 def purge_media() -> int:
     try:
         return purge_raw_media(get_sessionmaker())
@@ -107,6 +145,9 @@ JOBS = {
     "process-media": process_media,
     "process-imports": import_chats,
     "purge-media": purge_media,
+    "classify-contacts": classify_contacts,
+    "purge-contacts": purge_contacts,
+    "purge-raw-events": purge_raw,
 }
 
 

@@ -136,7 +136,7 @@ def _digits(value: Any) -> str:
     return "".join(ch for ch in str(value) if ch.isdigit())
 
 
-def _contact_key(phone: Any, user_id: Any = None) -> str | None:
+def contact_key(phone: Any, user_id: Any = None) -> str | None:
     """wa_id do contato: telefone só com dígitos; sem telefone, o user_id (BSUID)."""
     if phone:
         digits = _digits(phone)
@@ -290,14 +290,14 @@ def _business_number(value: dict[str, Any]) -> str:
 def _field_messages(value: dict[str, Any], res: NormalizeResult) -> None:
     names = {}
     for c in value.get("contacts", []) or []:
-        key = _contact_key(c.get("wa_id"), c.get("user_id"))
+        key = contact_key(c.get("wa_id"), c.get("user_id"))
         if key:
             names[key] = (c.get("profile") or {}).get("name")
     for msg in value.get("messages", []) or []:
         if _is_group(msg):
             res.ignored_group += 1
             continue
-        wa_id = _contact_key(msg.get("from"), msg.get("from_user_id"))
+        wa_id = contact_key(msg.get("from"), msg.get("from_user_id"))
         if not wa_id:
             res.ignored_other += 1
             continue
@@ -314,7 +314,7 @@ def _field_echoes(value: dict[str, Any], res: NormalizeResult) -> None:
         if _is_group(msg):
             res.ignored_group += 1
             continue
-        wa_id = _contact_key(msg.get("to"), msg.get("to_user_id"))
+        wa_id = contact_key(msg.get("to"), msg.get("to_user_id"))
         if not wa_id:
             res.ignored_other += 1
             continue
@@ -334,9 +334,9 @@ def _field_history(value: dict[str, Any], res: NormalizeResult) -> None:
         sender = _digits(msg.get("from", ""))
         out = bool(business) and sender == business
         wa_id = (
-            _contact_key(msg.get("to"), msg.get("to_user_id"))
+            contact_key(msg.get("to"), msg.get("to_user_id"))
             if out
-            else _contact_key(msg.get("from"), msg.get("from_user_id"))
+            else contact_key(msg.get("from"), msg.get("from_user_id"))
         )
         if not wa_id:
             res.ignored_other += 1
@@ -354,7 +354,7 @@ def _field_history(value: dict[str, Any], res: NormalizeResult) -> None:
                 res.ignored_group += 1
                 continue
             ctx = thread.get("context") or {}
-            wa_id = _contact_key(thread.get("id") or ctx.get("wa_id"), ctx.get("user_id"))
+            wa_id = contact_key(thread.get("id") or ctx.get("wa_id"), ctx.get("user_id"))
             if not wa_id:
                 res.ignored_other += 1
                 continue
@@ -386,7 +386,7 @@ def _field_state_sync(value: dict[str, Any], res: NormalizeResult) -> None:
             res.ignored_other += 1
             continue
         contact = entry.get("contact") or {}
-        wa_id = _contact_key(contact.get("phone_number"), contact.get("user_id"))
+        wa_id = contact_key(contact.get("phone_number"), contact.get("user_id"))
         action = entry.get("action")
         if not wa_id or action not in ("add", "edit", "remove"):
             res.ignored_other += 1

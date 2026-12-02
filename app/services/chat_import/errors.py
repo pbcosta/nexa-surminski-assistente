@@ -11,3 +11,9 @@ class ImportRefusedError(ValueError):
 
 class UploadTooLargeError(ImportRefusedError):
     pass
+
+
+BLOCKED_PT = (
+    "Este contato está na lista de exclusão ou é pessoal. A conversa não foi importada e o "
+    "arquivo foi apagado."
+)
