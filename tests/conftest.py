@@ -36,6 +36,7 @@ def _clear_caches():
 # de webhooks. Pulada se o Postgres estiver fora do ar (docker compose up -d db).
 
 DATA_TABLES = (
+    "chat_imports",
     "usage_logs",
     "history_sync_chunks",
     "system_alerts",

@@ -37,6 +37,9 @@ services:
 
   api:
     <<: *app
+    # Confia no X-Forwarded-For/-Proto só do IP fixo do Caddy (bloqueio por IP do painel).
+    # Um processo só: os contadores de tentativas ficam em memória (provisório, D28).
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "172.30.42.10"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -66,7 +69,18 @@ services:
       - caddy_config:/config
     depends_on:
       - api
+    networks:
+      default:
+        ipv4_address: 172.30.42.10
     restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.42.0/24
+          # Os demais serviços recebem IP daqui; o .10 fica reservado ao Caddy.
+          ip_range: 172.30.42.128/25
 
 volumes:
   pgdata:

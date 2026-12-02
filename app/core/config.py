@@ -73,6 +73,17 @@ class Settings(BaseSettings):
     # PDF com menos caracteres por página que isso é tratado como escaneado.
     PDF_MIN_CHARS_PER_PAGE: int = Field(default=100, ge=0)
     PDF_MAX_VISION_PAGES: int = Field(default=20, ge=1)
+    # Painel: HTTP Basic PROVISÓRIO (a etapa 11 troca por login + 2FA e remove). Sem
+    # usuário ou com senha de menos de 16 caracteres, o painel recusa tudo.
+    PANEL_USER: str = ""
+    PANEL_PASSWORD: SecretStr = SecretStr("")
+
+    # Importação de conversas exportadas (etapa 04)
+    IMPORT_MAX_ZIP_MB: int = Field(default=1024, ge=1)
+    IMPORT_MAX_UNZIPPED_MB: int = Field(default=2048, ge=1)
+    # Importação sem confirmação da advogada é descartada depois deste prazo.
+    IMPORT_CONFIRM_HOURS: int = Field(default=72, ge=1)
+    IMPORT_INTERVAL_SECONDS: int = Field(default=60, ge=5)
     FFMPEG_BIN: str = "ffmpeg"
     FFPROBE_BIN: str = "ffprobe"
 

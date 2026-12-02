@@ -250,6 +250,48 @@ class HistorySyncChunk(Base):
     __table_args__ = (UniqueConstraint("phase", "chunk_order", name="uq_history_phase_chunk"),)
 
 
+class ChatImportStatus(enum.StrEnum):
+    AWAITING_CONFIRMATION = "awaiting_confirmation"
+    QUEUED = "queued"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ChatImport(TimestampMixin, Base):
+    """Importação de uma conversa exportada (zip). Campos com dado pessoal são
+    cifrados e limpos quando a importação termina."""
+
+    __tablename__ = "chat_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[ChatImportStatus] = mapped_column(
+        _enum(ChatImportStatus, "chat_import_status"), nullable=False
+    )
+    # Zip cifrado, relativo a MEDIA_DIR. Vazio depois de apagado.
+    storage_path: Mapped[str | None] = mapped_column(EncryptedText)
+    title: Mapped[str | None] = mapped_column(EncryptedText)
+    authors: Mapped[str | None] = mapped_column(EncryptedText)  # lista JSON
+    contact_author: Mapped[str | None] = mapped_column(EncryptedText)
+    new_phone: Mapped[str | None] = mapped_column(EncryptedText)  # contato ainda inexistente
+    suggestions: Mapped[str | None] = mapped_column(String(500))  # lista JSON de IDs
+    contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"))
+    export_format: Mapped[str] = mapped_column(String(16), nullable=False)
+    message_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    media_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    n_new: Mapped[int | None] = mapped_column(Integer)
+    n_duplicate: Mapped[int | None] = mapped_column(Integer)
+    n_media: Mapped[int | None] = mapped_column(Integer)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_type: Mapped[str | None] = mapped_column(String(64))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_chat_imports_status_next", "status", "next_attempt_at"),)
+
+
 class SystemAlert(Base):
     """Alerta exibido no painel (ex.: histórico recusado pela advogada)."""
 

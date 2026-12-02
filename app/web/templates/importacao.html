@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Importação {{ item.id }}{% endblock %}
+{% block main %}
+<h1>Importação {{ item.id }}</h1>
+<dl>
+  <dt>Situação</dt><dd>{{ status }}</dd>
+  {% if item.title %}<dt>Conversa com</dt><dd>{{ item.title }}</dd>{% endif %}
+  <dt>Período</dt><dd>{{ item.first_at | data }} a {{ item.last_at | data }}</dd>
+  <dt>Totais</dt><dd>{{ item.message_count }} mensagens, {{ item.media_count }} anexos</dd>
+  {% if contact %}<dt>Contato</dt><dd>{{ contact.saved_name or contact.profile_name or "(sem nome)" }} · {{ contact.phone or "(sem telefone)" }} · {{ class_pt[contact.classification.value] }}</dd>{% endif %}
+  {% if item.n_new is not none %}<dt>Resultado</dt><dd>{{ item.n_new }} novas, {{ item.n_duplicate }} já existentes, {{ item.n_media }} mídias importadas</dd>{% endif %}
+</dl>
+{% if waiting %}
+<p><strong>Confira o contato, o período e os totais antes de confirmar.</strong> Pessoas diferentes podem ter o mesmo nome.</p>
+<form id="telefone" data-id="{{ item.id }}">
+  <label for="fone">O contato não está na lista? Informe o telefone</label>
+  <input id="fone" type="tel" required maxlength="40" autocomplete="off">
+  <button type="submit">Procurar</button>
+</form>
+<form id="confirmar" data-id="{{ item.id }}">
+  <fieldset>
+    <legend>De quem é a conversa?</legend>
+    {% for s in suggestions %}
+    <label><input type="radio" name="contato" value="{{ s.contact_id }}" data-classe="{{ s.classification }}" required> {{ s.name }} · {{ s.phone }} · {{ class_pt[s.classification] }}</label>
+    {% endfor %}
+    {% if item.new_phone %}
+    <label><input type="radio" name="contato" value="novo" data-classe="unknown" required> Contato novo · {{ item.new_phone }}</label>
+    {% endif %}
+    {% if not suggestions and not item.new_phone %}<p>Nenhuma sugestão. Informe o telefone acima.</p>{% endif %}
+  </fieldset>
+  <fieldset>
+    <legend>Quem é o cliente na conversa?</legend>
+    {% for a in authors %}
+    <label><input type="radio" name="autor" value="{{ loop.index0 }}" required> {{ a }}</label>
+    {% endfor %}
+    {% if authors | length == 1 %}<label><input type="radio" name="autor" value="-1" required> Só há mensagens do escritório</label>{% endif %}
+  </fieldset>
+  <fieldset id="classe">
+    <legend>Se o contato ainda não tem classificação</legend>
+    <label><input type="radio" name="classe" value="" checked> Decidir depois (áudios e documentos não são lidos ainda)</label>
+    <label><input type="radio" name="classe" value="client"> É cliente (áudios e documentos serão lidos, com custo de IA)</label>
+    <label><input type="radio" name="classe" value="lead"> É lead (áudios e documentos serão lidos, com custo de IA)</label>
+  </fieldset>
+  <button type="submit">Confirmar importação</button>
+</form>
+{% endif %}
+{% if cancellable %}<button id="cancelar" type="button" data-id="{{ item.id }}">Cancelar e apagar o arquivo</button>{% endif %}
+{% endblock %}

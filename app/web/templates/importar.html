@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Importar conversa{% endblock %}
+{% block main %}
+<h1>Importar conversa</h1>
+<p>No WhatsApp, abra a conversa, escolha <strong>Exportar conversa</strong> e <strong>Anexar mídia</strong>. Envie aqui o arquivo <code>.zip</code>. O arquivo é apagado depois da importação.</p>
+<form id="envio">
+  <label for="arquivo">Arquivo .zip</label>
+  <input id="arquivo" type="file" accept=".zip,application/zip" required>
+  <button type="submit">Enviar</button>
+</form>
+<h2>Importações recentes</h2>
+{% if items %}
+<ul>
+  {% for i in items %}
+  <li><a href="/painel/importar/{{ i.id }}">Importação {{ i.id }}</a>: {{ status_pt[i.status] }} · {{ i.message_count }} mensagens · {{ i.first_at | data }} a {{ i.last_at | data }}</li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nenhuma importação ainda.</p>{% endif %}
+{% endblock %}

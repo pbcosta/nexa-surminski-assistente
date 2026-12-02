@@ -4,6 +4,7 @@ Uso sob demanda (console do servidor):
     python -m app.worker.jobs process-raw      # webhooks → mensagens + download de mídia
     python -m app.worker.jobs download-media   # só o download de mídia pendente
     python -m app.worker.jobs process-media    # classificação aplicada + transcrição/leitura
+    python -m app.worker.jobs process-imports  # conversas exportadas (etapa 04)
     python -m app.worker.jobs purge-media      # retenção dos arquivos brutos
 """
 
@@ -13,6 +14,7 @@ import sys
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.logging import configure_logging
+from app.services.chat_import.service import ImportReport, process_imports
 from app.services.media.download import DownloadReport, download_pending
 from app.services.media.gating import sync_media_with_classification
 from app.services.media.processor import ProcessReport, process_ready
@@ -74,6 +76,23 @@ def process_media() -> ProcessReport:
     return report
 
 
+def import_chats() -> ImportReport:
+    """Importa as conversas exportadas na fila e limpa as esquecidas."""
+    try:
+        report = process_imports(get_sessionmaker())
+    except Exception as exc:
+        logger.error(
+            "worker: importação de conversas falhou", extra={"error_type": type(exc).__name__}
+        )
+        return ImportReport()
+    if any(vars(report).values()):
+        logger.info(
+            "worker: importação de conversas",
+            extra={f"n_{k}": v for k, v in vars(report).items()},
+        )
+    return report
+
+
 def purge_media() -> int:
     try:
         return purge_raw_media(get_sessionmaker())
@@ -86,6 +105,7 @@ JOBS = {
     "process-raw": process_raw_events,
     "download-media": download_media,
     "process-media": process_media,
+    "process-imports": import_chats,
     "purge-media": purge_media,
 }
 

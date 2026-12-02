@@ -160,3 +160,37 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - https://developers.openai.com/api/docs/guides/speech-to-text
 - https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
 - Documentação da API Anthropic (visão, saída estruturada, `effort`), via guia oficial do SDK Python.
+
+## 2026-12-02 · Etapa 04 (importação de conversas exportadas)
+
+### D28 · HTTP Basic no painel é PROVISÓRIO: a etapa 11 precisa removê-lo
+- Decisão da usuária. O login com 2FA só chega na etapa 11. **Não pode ir para produção** (checklist da etapa 13).
+- Autenticação numa única dependência (`require_panel_user`), para a troca não mexer nas rotas. `PANEL_USER` e `PANEL_PASSWORD` (mínimo de 16 caracteres); sem isso, 503. Só HTTPS. Comparação em tempo constante. POST exige `Origin` próprio e `X-Requested-With` (CSRF).
+- Bloqueio após 5 erros seguidos. IP público conhecido: 15 min, só para ele (IPv6 por /64). IP não determinado (privado, gateway, inválido): espera crescente por usuário, de 2 a 60 s.
+- IP real: Caddy com IP fixo (172.30.42.10) e uvicorn com `--forwarded-allow-ips` só para ele (antes era `*`). O Caddy ignora o X-Forwarded-For recebido de fora.
+- Limites aceitos: contadores em memória (um processo, zeram ao reiniciar); no modo por usuário, um ataque contínuo ainda pode atrasar a advogada.
+
+### D29 · Só telefone associa sozinho (decisão da usuária)
+- O telefone (com ou sem 55 e nono dígito) precisa apontar para um único contato. Nome só sugere. Telefone digitado mostra o contato antes de confirmar.
+- Contato sem classificação: a tela oferece cliente, lead ou decidir depois (padrão). A importação nunca muda a classe sozinha.
+
+### D30 · Zip cifrado em blocos e upload em corpo bruto
+- Multipart gravaria o zip em claro em `/tmp`. O corpo é cifrado em blocos de 4 MB e o `zipfile` lê por um leitor com `seek`. Nada é extraído pelo nome do zip.
+
+### D31 · Deduplicação um a um, nos dois sentidos
+- Direção + horário (±1 min) + texto normalizado; mídia por hash do arquivo ou tipo e ordem. A linha da API fica e só ganha o que falta. Preenche `unavailable` e `failed` sem arquivo.
+- Mensagem sem par: `origin = export`, `wamid = export:<HMAC>`. Se a mesma mensagem chegar depois por webhook, a exportada adota o wamid real. O plano previa só `history`; vale também para tempo real, porque o export pode conter mensagens cujo webhook ainda está na fila.
+- A exportada que cai perto de uma mensagem apagada, sem outro par, é tratada como a apagada. Preferimos perder uma mensagem a recuperar conteúdo retirado (D16).
+- Trava por contato (`pg_advisory_xact_lock`): uma importação grande faz esperar os webhooks que tragam mensagens daquele contato.
+
+### D32 · Formatos aceitos e limites conhecidos
+- Android e iOS em português, dia/mês/ano, fuso America/Sao_Paulo. Grupo é recusado. Data inválida recusa o arquivo inteiro.
+- Data em mês/dia/ano com valores ambíguos (dia até 12) não é detectável. Linha digitada que imite um cabeçalho do mesmo formato vira mensagem.
+- **Pendente:** os marcadores vieram de fontes públicas (abaixo), não da documentação do WhatsApp. Validar com export real de cada celular, usando conversa fictícia.
+
+### Referências consultadas (2026-12-02)
+- https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
+- https://github.com/Pustur/whatsapp-chat-parser
+- https://raw.githubusercontent.com/KnugiHK/WhatsApp-Chat-Exporter/main/Whatsapp_Chat_Exporter/exported_handler.py
+- Resumos de busca (páginas não abertas): https://www.threadrecap.com/en/blog/whatsapp-export-timestamp-formats , https://github.com/rwxce/memory-archive/pull/6 , https://github.com/ooshimakenji/whatsapp-organizer , https://github.com/t-leribeiro/palantir/pull/8
+- Código do `ProxyHeadersMiddleware` do uvicorn instalado.

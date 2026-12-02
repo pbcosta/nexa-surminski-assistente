@@ -45,6 +45,18 @@ Observação: `raw_events` guarda o webhook inteiro (cifrado), inclusive de cont
 
 Terceiros que recebem conteúdo (suboperadores, contas em nome do escritório): **OpenAI** (áudio, modelo `MODEL_TRANSCRIBE`) e **Anthropic** (imagens e PDFs escaneados, modelo `MODEL_FAST`). Confirmar com a advogada as configurações de retenção de dados de cada conta.
 
+## Etapa 04 (importação de conversas exportadas)
+
+| Medida | Onde |
+|---|---|
+| Zip cifrado bloco a bloco durante o upload e lido sem gravar nada em claro no disco | `app/services/chat_import/staging.py` |
+| Zip apagado ao concluir, recusar, cancelar, falhar de vez ou expirar (`IMPORT_CONFIRM_HOURS`). Título, autores e telefone da importação são limpos junto | `service.finish`, `service.cleanup` |
+| Só o telefone associa sozinho. Nome, mesmo idêntico e único, exige confirmação (homônimos) | `contacts.py`, `service._build` |
+| Contato pessoal ou excluído: importação recusada, conferida de novo na execução | `service.py` |
+| Nada é enviado à IA sem contato cliente/lead. A importação não muda a classe sozinha | `importer.py`, `service.confirm` |
+| Conteúdo apagado no WhatsApp não volta por um export antigo | `pairing.py` |
+| Painel provisório: HTTPS, tempo constante, bloqueio por tentativas, CSRF, sem cache | `app/api/panel_auth.py` |
+
 ## A implementar nas próximas etapas
 - Classificação automática dos contatos pessoais e tela da lista de exclusão (etapas 05 e 11).
 - Expurgo de `raw_events` processados conforme a retenção (etapa 12).

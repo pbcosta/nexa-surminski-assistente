@@ -5,6 +5,7 @@
   RAW_EVENTS_INTERVAL_SECONDS);
 - process_media: aplica a classificação à mídia e transcreve/lê a de clientes e
   leads (a cada PROCESS_INTERVAL_MINUTES);
+- import_chats: importa conversas exportadas (a cada IMPORT_INTERVAL_SECONDS);
 - purge_media: retenção dos arquivos brutos (diário, RETENTION_PURGE_HOUR).
 """
 
@@ -16,7 +17,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.logging import configure_logging
-from app.worker.jobs import process_media, process_raw_events, purge_media
+from app.worker.jobs import import_chats, process_media, process_raw_events, purge_media
 
 logger = logging.getLogger("app.worker")
 
@@ -55,6 +56,14 @@ def main() -> None:
         "interval",
         minutes=settings.PROCESS_INTERVAL_MINUTES,
         id="process_media",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        import_chats,
+        "interval",
+        seconds=settings.IMPORT_INTERVAL_SECONDS,
+        id="import_chats",
         max_instances=1,
         coalesce=True,
     )

@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,9 +32,11 @@ from app.domain.models import (
     Media,
     MediaStatus,
     Message,
+    MessageOrigin,
     RawEvent,
     SystemAlert,
 )
+from app.services.chat_import.pairing import WINDOW, Incoming, pair
 from app.services.whatsapp.normalize import (
     Alert,
     ContactNameSync,
@@ -50,6 +52,8 @@ from app.services.whatsapp.normalize import (
 logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 5
+CONTACT_LOCK_CLASS = 4004
+EXPORT_WAMID_PREFIX = "export:"
 
 
 class OriginalNotYetReceivedError(Exception):
@@ -63,7 +67,7 @@ def _find_contact(session: Session, wa_id: str) -> Contact | None:
     return session.scalar(select(Contact).where(Contact.wa_id_hash == hmac_digest(wa_id)))
 
 
-def _get_or_create_contact(session: Session, wa_id: str) -> Contact:
+def get_or_create_contact(session: Session, wa_id: str) -> Contact:
     contact = _find_contact(session, wa_id)
     if contact is not None:
         return contact
@@ -82,6 +86,11 @@ def _get_or_create_contact(session: Session, wa_id: str) -> Contact:
     contact = _find_contact(session, wa_id)
     assert contact is not None  # noqa: S101 - acabou de ser inserido
     return contact
+
+
+def lock_contact_messages(session: Session, contact_id: int) -> None:
+    """Serializa, por contato, a gravação por webhook e por importação (deduplicação)."""
+    session.execute(select(func.pg_advisory_xact_lock(CONTACT_LOCK_CLASS, contact_id)))
 
 
 def _blocked(contact: Contact | None) -> bool:
@@ -106,6 +115,48 @@ def _media_row(message_id: int, ref) -> Media:
     )
 
 
+def _adopt_export(
+    session: Session, item: MessageUpsert, contact_id: int, raw_event_id: int | None
+) -> bool:
+    """Mensagem que já veio de um export: recebe o wamid real em vez de duplicar.
+
+    Assim, edições e remoções futuras encontram a mensagem. A mídia importada fica.
+    """
+    candidates = session.scalars(
+        select(Message).where(
+            Message.contact_id == contact_id,
+            Message.origin == MessageOrigin.EXPORT,
+            Message.wamid.startswith(EXPORT_WAMID_PREFIX),
+            Message.sent_at.between(item.sent_at - WINDOW, item.sent_at + WINDOW),
+        )
+    ).all()
+    if not candidates or _find_message(session, item.wamid) is not None:
+        return False
+    incoming = Incoming(item.direction, item.sent_at, item.type, item.text)
+    msg = pair([incoming], candidates).get(0)
+    if msg is None:
+        return False
+    msg.wamid = item.wamid
+    msg.sent_at = item.sent_at  # a hora da API tem segundos
+    msg.raw_event_id = raw_event_id
+    if msg.type == "media_placeholder":
+        msg.type = item.type
+    if item.media is not None:
+        rows = [m for m in msg.media if m.status == MediaStatus.UNAVAILABLE]
+        if rows and item.media.available:
+            rows[0].wa_media_id = item.media.wa_media_id
+            rows[0].mime_type = item.media.mime_type
+            rows[0].sha256 = item.media.sha256
+            rows[0].filename = item.media.filename
+            rows[0].status = MediaStatus.PENDING
+        if not msg.text and item.text:
+            msg.text = item.text
+            if msg.media:
+                msg.media[0].caption = item.media.caption
+    session.flush()
+    return True
+
+
 def _insert_message(
     session: Session, item: MessageUpsert, raw_event_id: int | None, stats: Counter
 ) -> None:
@@ -113,10 +164,14 @@ def _insert_message(
     if _blocked(contact):
         stats["blocked"] += 1
         return
-    contact = contact or _get_or_create_contact(session, item.wa_id)
+    contact = contact or get_or_create_contact(session, item.wa_id)
     if item.profile_name and contact.profile_name != item.profile_name:
         contact.profile_name = item.profile_name
 
+    lock_contact_messages(session, contact.id)
+    if _adopt_export(session, item, contact.id, raw_event_id):
+        stats["adopted_export"] += 1
+        return
     msg = Message(
         wamid=item.wamid,
         contact_id=contact.id,
@@ -218,7 +273,7 @@ def _apply_contact_sync(session: Session, item: ContactNameSync, stats: Counter)
             contact.saved_name_removed_at = item.at
             stats["contact_remove"] += 1
         return
-    contact = contact or _get_or_create_contact(session, item.wa_id)
+    contact = contact or get_or_create_contact(session, item.wa_id)
     contact.saved_name = item.saved_name
     contact.saved_name_removed_at = None
     stats["contact_add"] += 1

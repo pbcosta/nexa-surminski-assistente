@@ -93,5 +93,16 @@ Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloade
 - Ajustes: `MEDIA_MAX_ATTEMPTS`, `TRANSCRIBE_LANGUAGE`, `TRANSCRIBE_SEGMENT_SECONDS`, `PDF_MIN_CHARS_PER_PAGE`, `PDF_MAX_VISION_PAGES`, `RETENTION_RAW_MEDIA_DAYS`, `RETENTION_PURGE_HOUR`, `FFMPEG_BIN`, `FFPROBE_BIN`.
 - Arquivos em `MEDIA_DIR/AAAA/MM/<uuid>.bin`, cifrados. Faça backup junto com o banco e com a `ENCRYPTION_KEY`; sem a chave, os arquivos são ilegíveis.
 
+## Importação de conversas exportadas (etapa 04)
+
+1. Preencha `PANEL_USER` e `PANEL_PASSWORD` (mínimo de 16 caracteres) no `.env` e recrie a API. Sem isso, o painel responde 503. **Provisório até a etapa 11 (D28).**
+2. Abra `https://<DOMAIN>/painel/importar`, envie o `.zip` e, se pedido, confira contato, período e totais.
+3. O worker importa a cada `IMPORT_INTERVAL_SECONDS`. Agora: `docker compose exec worker python -m app.worker.jobs process-imports`.
+
+- Limites: `IMPORT_MAX_ZIP_MB` (1024), `IMPORT_MAX_UNZIPPED_MB` (2048), 100 MB por anexo.
+- Situação (só metadados): `SELECT id, status, attempts, last_error_type, n_new, n_duplicate, n_media FROM chat_imports ORDER BY id DESC;`. Falha: até 3 tentativas; depois o zip é apagado e abre alerta.
+- Erro 429 no painel: aguarde o `Retry-After` (15 min por IP; até 60 s se o IP não for conhecido). Reiniciar a API zera os contadores.
+- **A rede do compose mudou** (sub-rede fixa 172.30.42.0/24). Quem já tinha os serviços no ar precisa de `docker compose down` e `docker compose up -d` (sem `-v`, para não apagar os dados). Se a sub-rede conflitar, troque-a junto com o IP do Caddy e o `--forwarded-allow-ips`.
+
 ## Deploy na VPS
 A definir na etapa 13.

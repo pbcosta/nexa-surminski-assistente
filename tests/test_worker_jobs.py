@@ -7,7 +7,13 @@ from app.worker import jobs
 
 
 def test_jobs_disponiveis():
-    assert set(jobs.JOBS) == {"process-raw", "download-media", "process-media", "purge-media"}
+    assert set(jobs.JOBS) == {
+        "process-raw",
+        "download-media",
+        "process-media",
+        "process-imports",
+        "purge-media",
+    }
 
 
 def test_uso_invalido(capsys):

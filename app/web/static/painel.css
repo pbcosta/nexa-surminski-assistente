@@ -1,0 +1,11 @@
+body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #1d2430; background: #f6f7f9; }
+header { padding: 1rem; background: #1d2f4a; }
+header a { color: #fff; text-decoration: none; font-weight: 600; }
+main { max-width: 44rem; margin: 0 auto; padding: 1rem; }
+form, dl { background: #fff; border: 1px solid #d5dae2; border-radius: 6px; padding: 1rem; }
+fieldset { border: 1px solid #d5dae2; margin: 0 0 1rem; }
+label { display: block; padding: .3rem 0; }
+dt { font-weight: 600; }
+dd { margin: 0 0 .5rem; }
+button, input[type="tel"] { font: inherit; padding: .5rem .9rem; }
+#aviso { font-weight: 600; }

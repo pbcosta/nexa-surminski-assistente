@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Painel{% endblock %} · Assistente Surminski</title>
+  <link rel="stylesheet" href="/painel/arquivos/painel.css">
+  <script src="/painel/arquivos/importar.js" defer></script>
+</head>
+<body>
+  <header><a href="/painel/importar">Assistente Surminski · Importar conversa</a></header>
+  <main>{% block main %}{% endblock %}
+    <p id="aviso" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
