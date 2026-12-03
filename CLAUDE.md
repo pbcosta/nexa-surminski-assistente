@@ -23,7 +23,7 @@
    - Desenvolvimento e testes usam **apenas dados fictícios**. Nunca cole dados reais em prompts, testes, logs, issues ou commits.
    - Logs não registram conteúdo de mensagens, CPF, e-mail nem endereço. Registre só IDs e metadados técnicos.
    - Conteúdo e mídias ficam **criptografados em repouso**. Os segredos ficam em variáveis de ambiente e nunca no código.
-   - Contatos classificados como **pessoais** (não jurídicos) não são resumidos nem cadastrados. Os dados deles são descartados após a classificação, e existe uma **lista de exclusão** que a advogada controla.
+   - Contatos classificados como **pessoais** (não jurídicos) **não entram no assistente**: não são resumidos, indexados nem cadastrados. A classificação serve só para separar o que vai para o assistente. Esses contatos aparecem numa **lista de contatos pessoais** no painel, que a advogada gerencia: ela pode mantê-los como pessoais, reclassificá-los como cliente ou lead, ou confirmar a exclusão dos dados no sistema. **Nenhum dado é excluído sem confirmação explícita da advogada**, e cada confirmação fica registrada (quem e quando, sem conteúdo). O sistema nunca apaga mensagens no WhatsApp.
    - A retenção de dados é configurável. Arquivos de mídia brutos são apagados depois do processamento, quando a advogada assim definir.
 4. **A IA sugere e a advogada confirma.** Todo dado extraído (nome, CPF, e-mail, endereço) nasce com `conferido = false` e guarda o **trecho de origem**. O kit de documentos só usa dados conferidos.
 5. **Respostas com fonte.** O assistente de perguntas sempre cita data, hora e trecho literal. Se não encontrar, responde "não encontrei nas conversas" e **não inventa**.
