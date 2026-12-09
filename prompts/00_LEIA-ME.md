@@ -13,14 +13,14 @@
 | 03 | 03_midia_transcricao.md | Transcrição de áudio, leitura de PDF e imagem | feita |
 | 04 | 04_importacao_exportacao.md | Importação de conversas exportadas (.zip Android e iOS) | feita |
 | 05 | 05_classificacao_contatos.md | Cliente / lead / pessoal + lista de exclusão | feita |
-| **05b** | **05b_virada_exportacao.md** | **API desligada, importação múltipla, compartilhar do celular (PWA), reexportação incremental, processamento logo após importar** | **próxima** |
+| **05b** | **05b_virada_exportacao.md** | **API desligada, importação múltipla, compartilhar do celular (Android: app do painel; iPhone: atalho), reexportação incremental, processamento logo após importar** | **próxima** |
 | 06 | 06_cadastro_clientes.md | Extração de nome, CPF, e-mail, endereço com validação e trecho de origem | a fazer |
 | 07 | 07_ficha_e_registro.md | Registro diário, ficha do caso, resumo, categoria, status sugerido | a fazer |
 | 08 | 08_busca_e_assistente.md | Indexação e assistente de perguntas com citações e cobertura | a fazer |
 | 09 | 09_planilha_excel.md | Clientes.xlsx + pastas de cada cliente no Google Drive | a fazer |
 | 10 | 10_kit_documentos.md | Kit de documentos a partir do cadastro conferido | a fazer |
-| 11 | 11_painel_web.md | Painel privado (login, 2FA, importação, conferência, perguntas) | a fazer |
+| 11 | 11_painel_web.md | Painel privado (usuário e senha da admin, perfil suporte, importação, conferência, perguntas, Ajuda) | a fazer |
 | 12 | 12_seguranca_lgpd_testes.md | Revisão de segurança, retenção, testes de ponta a ponta | a fazer |
-| 13 | 13_deploy_runbook.md | Deploy na VPS, instalação do app no celular, treinamento, runbook | a fazer |
+| 13 | 13_deploy_runbook.md | Deploy na VPS, manual de uso passo a passo, instalação no celular, treinamento, runbook | a fazer |
 
 Dica: se uma etapa ficar grande, peça ao Claude Code um plano primeiro (`/plan`) e aprove antes da implementação.

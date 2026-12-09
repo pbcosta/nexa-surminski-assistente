@@ -10,7 +10,7 @@
 - **Fornecedor:** NEXA Intelligence. A NEXA atua como **operadora** dos dados. O escritório é o **controlador** (LGPD).
 - **Problema:** a advogada perde tempo relendo conversas e reouvindo áudios do WhatsApp, cadastrando clientes à mão, organizando documentos e montando o kit de contratação.
 - **Objetivo do Módulo 1 ampliado:**
-  1. **Entrada por exportação:** a advogada exporta a conversa no WhatsApp Business do celular ("Exportar conversa" → "Anexar mídia") e envia o `.zip` ao painel da NEXA, pelo botão de compartilhar do celular (Android) ou pelo upload do painel (iPhone e computador). Reexportar a mesma conversa traz **só as mensagens novas**. Não há custo de API do WhatsApp.
+  1. **Entrada por exportação:** a advogada exporta a conversa no WhatsApp Business do celular ("Exportar conversa" → "Anexar mídia") e envia o `.zip` ao painel da NEXA pela tela de compartilhar do celular: no Android, pelo app do painel instalado (PWA); no iPhone, por um atalho do app Atalhos. A tela de upload do painel fica como alternativa nos dois e no computador. Reexportar a mesma conversa traz **só as mensagens novas**. Não há custo de API do WhatsApp.
   2. **Transcrição e leitura:** transcrição de áudios, leitura de PDFs e fotos de documentos, linha do tempo por cliente.
   3. **Classificação:** cada conversa é classificada como cliente, lead, pessoal, fornecedor/outro ou incerta. Só cliente e lead entram no assistente.
   4. **Resumo:** registro diário das conversas e ficha do caso (resumo, fatos com data, documentos recebidos e faltantes, próxima ação, status sugerido).
@@ -18,6 +18,8 @@
   6. **Cadastro de clientes:** nome, CPF, e-mail, endereço, área, categoria, resumo, próxima ação e status, gravados no banco e exportados para a **planilha Excel** no modelo `templates/Clientes_Surminski_Advocacia.xlsx`.
   7. **Pastas no Google Drive:** uma pasta por cliente, com contrato e procuração, documentos recebidos na conversa e resumo/transcrições, atualizada a cada importação.
   8. **Kit de documentos:** preenchimento dos modelos da advogada (contrato de honorários, procuração, declarações) com os dados **conferidos** do cadastro.
+  9. **Acesso restrito:** o painel só abre com **usuário e senha**. A única conta com acesso a conteúdo é a da **admin** (Dra. Renata). A NEXA tem uma conta **suporte** que vê apenas o estado técnico (fila, falhas, Drive, custos), nunca conversas nem dados de clientes. Não existe cadastro aberto.
+  10. **Manual de uso:** manual passo a passo para a advogada (Android, iPhone e computador), em PDF e na tela "Ajuda" do painel.
 
 ## 2. Regras inegociáveis
 
@@ -25,24 +27,27 @@
 2. **Somente leitura.** O sistema **não envia mensagens** a clientes nem mexe no WhatsApp da advogada. Nenhum endpoint de envio deve existir.
 3. **Sigilo profissional e LGPD:**
    - Desenvolvimento e testes usam **apenas dados fictícios**, inclusive os `.zip` de exemplo. Nunca cole dados reais em prompts, testes, logs, issues ou commits.
+   - Tokens de envio do atalho do iPhone só permitem enviar arquivos, ficam só como hash, vencem e podem ser revogados no painel.
    - Logs não registram conteúdo de mensagens, nome do arquivo exportado (ele contém o nome do contato), CPF, e-mail nem endereço. Registre só IDs e metadados técnicos.
    - Conteúdo e mídias ficam **criptografados em repouso**; o `.zip` é cifrado já no recebimento e apagado depois da importação. Os segredos ficam em variáveis de ambiente e nunca no código.
    - Contatos classificados como **pessoais** (não jurídicos) **não entram no assistente**: não são resumidos, indexados, cadastrados nem enviados ao Drive. Eles aparecem numa **lista de contatos pessoais** no painel, que a advogada gerencia: manter como pessoal, reclassificar como cliente ou lead, ou confirmar a exclusão dos dados no sistema. **Nenhum dado é excluído sem confirmação explícita da advogada**, salvo a carência automática já definida na etapa 05 (D35), e cada exclusão fica registrada (quem e quando, sem conteúdo). O sistema nunca apaga nada no WhatsApp.
    - A retenção de dados é configurável. Arquivos de mídia brutos são apagados depois do processamento, quando a advogada assim definir. As cópias de documentos no Drive do escritório seguem o expurgo do cliente.
-4. **A IA sugere e a advogada confirma.** Todo dado extraído (nome, CPF, e-mail, endereço) nasce com `conferido = false` e guarda o **trecho de origem**. O kit de documentos só usa dados conferidos.
-5. **Respostas com fonte e com cobertura.** O assistente sempre cita data, hora e trecho literal, e informa até quando a conversa foi importada. Se não encontrar, responde "não encontrei nas conversas importadas" e **não inventa**.
-6. **Nada de aconselhamento jurídico automático.** O sistema organiza e encontra informações. Ele não redige peças nem pareceres.
-7. **Idioma:** interface, mensagens, comentários de domínio e documentação em **português do Brasil**. Os nomes no código ficam em inglês.
+4. **Acesso só com usuário e senha, por perfil.** Papéis `admin` (tudo) e `suporte` (só estado técnico, sem conteúdo, sem dados pessoais, sem token de envio). Toda rota de conteúdo exige `admin` e é testada contra `suporte`. Sem 2FA nesta fase (decisão do escritório); por isso a senha é forte, o bloqueio por tentativas é obrigatório e a sessão expira.
+5. **A IA sugere e a advogada confirma.** Todo dado extraído (nome, CPF, e-mail, endereço) nasce com `conferido = false` e guarda o **trecho de origem**. O kit de documentos só usa dados conferidos.
+6. **Respostas com fonte e com cobertura.** O assistente sempre cita data, hora e trecho literal, e informa até quando a conversa foi importada. Se não encontrar, responde "não encontrei nas conversas importadas" e **não inventa**.
+7. **Nada de aconselhamento jurídico automático.** O sistema organiza e encontra informações. Ele não redige peças nem pareceres.
+8. **Idioma:** interface, mensagens, comentários de domínio e documentação em **português do Brasil**. Os nomes no código ficam em inglês.
 
 ## 3. Arquitetura (padrão; mude só com justificativa registrada em `docs/decisoes.md`)
 
 ```
 Celular da advogada (WhatsApp Business)
    │  "Exportar conversa" → "Anexar mídia" → .zip
-   │  Android: compartilhar direto para o app "Assistente Surminski" (PWA, share target)
-   │  iPhone/computador: salvar em Arquivos e enviar pela tela "Importar conversas"
+   │  Android: compartilhar → app "Assistente Surminski" (PWA, share target)
+   │  iPhone: compartilhar → atalho "Enviar ao Assistente" (app Atalhos, token só de envio)
+   │  Plano B nos dois e no computador: tela "Importar conversas"
    ▼
-api/ (FastAPI, login + 2FA) ── recebe .zip em blocos cifrados ─► fila de importação
+api/ (FastAPI, login usuário + senha) ── recebe .zip em blocos cifrados ─► fila de importação
    ▼
 worker/ (logo após cada importação; varredura de segurança a cada 15 min)
    ├─ lê _chat.txt (Android/iOS), associa ao contato, deduplica (reexportação = só o novo)
@@ -54,11 +59,12 @@ worker/ (logo após cada importação; varredura de segurança a cada 15 min)
    ├─ organiza a pasta do cliente no Google Drive (documentos, resumo, transcrições)
    └─ regenera Clientes.xlsx e envia ao Google Drive
    ▼
-web/ (painel privado: login + 2FA, instalável no celular)
+web/ (painel privado: usuário + senha, instalável no celular)
    ├─ importar conversas (várias de uma vez) e "conversas desatualizadas"
    ├─ lista de clientes, conferência de dados, status, contatos pessoais
    ├─ assistente de perguntas (busca + Claude Sonnet 5.5 com citações)
-   └─ botão "Gerar kit de documentos"
+   ├─ botão "Gerar kit de documentos"
+   └─ Ajuda: manual de uso passo a passo
 
 [desligado] webhooks da WhatsApp Cloud API (etapa 02), só com WHATSAPP_CLOUD_ENABLED=true
 ```
@@ -81,7 +87,7 @@ app/
 templates/      # Clientes_Surminski_Advocacia.xlsx, modelos .docx do kit
 tests/
   fixtures/     # exports .zip e conversas FICTÍCIAS (Android e iOS)
-docs/           # decisoes.md, runbook.md, lgpd.md, guia_exportacao.md
+docs/           # decisoes.md, runbook.md, lgpd.md, guia_exportacao.md, manual_usuario.md
 prompts/        # prompts operacionais (este pacote)
 ```
 
@@ -90,7 +96,7 @@ prompts/        # prompts operacionais (este pacote)
 - Testes automatizados passando (`pytest`), com cobertura dos casos felizes e dos casos de erro.
 - Nenhum dado real em código, fixtures ou logs. Rode `scripts/check_pii.py` antes de cada commit.
 - Migrações Alembic criadas quando o esquema muda.
-- `docs/` atualizado quando o comportamento muda.
+- `docs/` atualizado quando o comportamento muda, incluindo o manual de uso (`docs/manual_usuario.md`) quando uma tela ou um passo da advogada muda.
 - Toda tabela ou arquivo ligado a contatos ou mensagens tem passo de expurgo (`PURGE_STEPS` e `COVERED_TABLES` em `app/services/classification/purge.py`), incluindo arquivos no Drive.
 - Resumo final da sessão com: o que foi feito, o que falta e decisões tomadas.
 
