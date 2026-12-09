@@ -49,7 +49,7 @@ class StagingWriter:
         self.size += len(chunk)
         if self.size > self._limit:
             raise UploadTooLargeError(
-                f"O arquivo passa do limite de {get_settings().IMPORT_MAX_ZIP_MB} MB."
+                f"Arquivo maior que o limite de {get_settings().IMPORT_MAX_ZIP_MB} MB."
             )
         self._buf += chunk
         while len(self._buf) >= BLOCK:

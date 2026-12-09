@@ -79,7 +79,7 @@ def media_kind(media: Media, message_type: str) -> str | None:
     return None
 
 
-def _claim_next(session: Session, now: datetime) -> Media | None:
+def _claim_next(session: Session, now: datetime, contact_id: int | None = None) -> Media | None:
     # FOR NO KEY UPDATE (key_share=True): o UsageLog, gravado em outra sessão durante
     # a chamada de IA, referencia esta linha (FK) e não pode ficar bloqueado.
     return session.scalar(
@@ -91,6 +91,7 @@ def _claim_next(session: Session, now: datetime) -> Media | None:
             Media.status == MediaStatus.DOWNLOADED,
             Media.attempts < get_settings().MEDIA_MAX_ATTEMPTS,
             or_(Media.next_attempt_at.is_(None), Media.next_attempt_at <= now),
+            *([Message.contact_id == contact_id] if contact_id is not None else []),
         )
         .order_by(Media.id)
         .limit(1)
@@ -142,10 +143,11 @@ def process_one(
     session: Session,
     session_factory: Callable[[], Session] | None = None,
     now: datetime | None = None,
+    contact_id: int | None = None,
 ) -> str | None:
     """Processa um item da fila. Devolve o resultado ou None (fila vazia)."""
     now = now or datetime.now(UTC)
-    media = _claim_next(session, now)
+    media = _claim_next(session, now, contact_id)
     if media is None:
         session.rollback()
         return None
@@ -205,14 +207,17 @@ def process_one(
 
 
 def process_ready(
-    session_factory: Callable[[], Session], limit: int = 100, now: datetime | None = None
+    session_factory: Callable[[], Session],
+    limit: int = 100,
+    now: datetime | None = None,
+    contact_id: int | None = None,
 ) -> ProcessReport:
-    """Processa a fila (até `limit` itens), uma transação por item."""
+    """Processa a fila (até `limit` itens), uma transação por item. `contact_id` restringe."""
     report = ProcessReport()
     for _ in range(limit):
         with session_factory() as session:
             try:
-                outcome = process_one(session, session_factory, now)
+                outcome = process_one(session, session_factory, now, contact_id)
             except ProcessingSuspendedError as exc:
                 logger.error(
                     "mídia: processamento suspenso por configuração ausente",

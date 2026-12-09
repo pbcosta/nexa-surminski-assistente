@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Conversas desatualizadas{% endblock %}
+{% block main %}
+<h1>Conversas desatualizadas</h1>
+<p>Clientes e leads sem importação há mais de {{ days }} dias. Exporte de novo estas conversas para o assistente ficar em dia.</p>
+{% if contacts %}
+<ul>
+  {% for c in contacts %}
+  <li>{{ codigo(c.id) }} · {{ c.saved_name or c.profile_name or "(sem nome)" }} · {{ class_pt[c.classification.value] }} ·
+    {% if c.last_import_at %}última importação em {{ c.last_import_at | data }}{% else %}nunca importada{% endif %}
+    {% if c.covered_until %} · conversa lida até {{ c.covered_until | data }}{% endif %}</li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nenhuma conversa desatualizada.</p>{% endif %}
+{% endblock %}

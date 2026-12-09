@@ -36,6 +36,7 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b1//[A-Za-z0-9._-]+"), "[TOKEN]"),
     (re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_-]{10,}"), "[TOKEN]"),
     (re.compile(r"\bEA[A-Za-z0-9]{20,}"), "[TOKEN]"),  # tokens de acesso da Meta
+    (re.compile(r"\bsa_envio_[A-Za-z0-9_-]+"), "[TOKEN]"),  # token do atalho do iPhone
     # Parâmetros de URL com segredo (ex.: verificação do webhook, callback OAuth).
     (
         re.compile(

@@ -28,7 +28,16 @@ uv run alembic upgrade head
 
 Nas migrações, as colunas cifradas aparecem como `sa.Text()`. Não importe código do app nelas.
 
-## Webhooks do WhatsApp (etapa 02)
+## Webhooks do WhatsApp (etapa 02): DESLIGADOS (D40)
+
+Nesta fase `WHATSAPP_CLOUD_ENABLED=false`: a rota não existe (404), o worker não agenda `process-raw` e os comandos `process-raw`, `download-media` e `purge-raw-events` recusam rodar. API e worker registram `whatsapp_cloud=disabled` ao subir. As instruções abaixo valem só se a API for religada.
+
+### Como religar (só com decisão registrada em `docs/decisoes.md`)
+1. Contratar a conta Meta (ou BSP) **em nome do escritório** e registrar a decisão.
+2. No `.env`, descomentar e preencher o bloco "Desligado nesta fase" e pôr `WHATSAPP_CLOUD_ENABLED=true`.
+3. `docker compose up -d --force-recreate api worker` e conferir `whatsapp_cloud=enabled` no log.
+4. Seguir os passos do provedor abaixo. Rodar a suíte inteira: os testes da etapa 02 usam a fixture `whatsapp_enabled`.
+5. Atualizar `docs/lgpd.md` (Meta/BSP voltam à lista de fornecedores).
 
 URL pública: `https://<DOMAIN>/webhooks/whatsapp`. O sistema **só recebe**. Não existe rota de envio.
 
@@ -97,7 +106,7 @@ Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloade
 
 1. Preencha `PANEL_USER` e `PANEL_PASSWORD` (mínimo de 16 caracteres) no `.env` e recrie a API. Sem isso, o painel responde 503. **Provisório até a etapa 11 (D28).**
 2. Abra `https://<DOMAIN>/painel/importar`, envie o `.zip` e, se pedido, confira contato, período e totais.
-3. O worker importa a cada `IMPORT_INTERVAL_SECONDS`. Agora: `docker compose exec worker python -m app.worker.jobs process-imports`.
+3. O worker importa a cada `IMPORT_INTERVAL_SECONDS` e, logo em seguida, roda a cadeia dos contatos importados. Agora: `docker compose exec worker python -m app.worker.jobs process-imports`.
 
 - Limites: `IMPORT_MAX_ZIP_MB` (1024), `IMPORT_MAX_UNZIPPED_MB` (2048), 100 MB por anexo.
 - Situação (só metadados): `SELECT id, status, attempts, last_error_type, n_new, n_duplicate, n_media FROM chat_imports ORDER BY id DESC;`. Falha: até 3 tentativas; depois o zip é apagado e abre alerta.
@@ -114,6 +123,26 @@ Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloade
 - **Semana de conexão do número:** para inspecionar os primeiros eventos reais, a NEXA pode subir `RAW_EVENT_PAYLOAD_RETENTION_HOURS` (até 72). Volte a 0 depois.
 - Situação (só metadados): `SELECT classification, excluded, count(*) FROM contacts GROUP BY 1, 2;` e `SELECT id, purge_after, content_purged_at FROM contacts WHERE purge_after IS NOT NULL OR content_purged_at IS NOT NULL;`.
 - Sem `ANTHROPIC_API_KEY`, a classificação fica suspensa sem gastar tentativas.
+
+## Modo exportação (etapa 05b)
+
+- Telas: `/painel/importar` (vários `.zip` de uma vez, progresso, Desfazer), `/painel/desatualizadas`, `/painel/aparelhos` (tokens do iPhone).
+- App do Android: `/painel/manifest.webmanifest` e `/painel/sw.js` são públicos e precisam de HTTPS. O service worker não guarda cache: depois de um deploy, não há nada para limpar no celular.
+- Atalho do iPhone: `POST /api/importacoes/atalho` (receita em `docs/atalho_iphone.md`).
+- Variáveis (padrão): `UPLOAD_TOKEN_DAYS` 180, `UPLOAD_TOKEN_MAX_PER_HOUR` 30, `IMPORT_UNDO_DAYS` 7, `EXPORT_STALE_DAYS` 7.
+- Migração 0006: preenche a cobertura dos contatos com as importações já feitas e marca essas importações como processadas.
+
+### Uma importação falhou
+1. Situação (só metadados): `SELECT id, status, channel, associated_by, attempts, last_error_type, n_new, processed_at FROM chat_imports ORDER BY id DESC LIMIT 20;`.
+2. `failed` depois de 3 tentativas: o zip já foi apagado e há alerta em `system_alerts`. Corrija a causa (`last_error_type`) e peça à advogada para exportar e enviar de novo. A deduplicação evita duplicar.
+3. Recusa na hora (422): a mensagem em português aparece na tela ou na notificação do iPhone. Nada fica guardado.
+4. `awaiting_confirmation` vencida (`IMPORT_CONFIRM_HOURS`): é cancelada e o zip apagado; basta enviar de novo.
+5. Atalho com 401: token vencido ou revogado (`SELECT id, device_name, expires_at, revoked_at, last_used_at FROM upload_tokens;`). Criar outro no painel.
+
+### Reprocessar um contato
+- Rodar a cadeia de novo para um contato: `UPDATE contacts SET pipeline_requested_at = now() WHERE id = <id>;` e depois `docker compose exec worker python -m app.worker.jobs run-pipeline`.
+- Cadeia pendente: `SELECT id, pipeline_requested_at FROM contacts WHERE pipeline_requested_at IS NOT NULL;`.
+- Mídia com falha: ver "Mídia, transcrição e leitura de documentos".
 
 ## Deploy na VPS
 A definir na etapa 13.

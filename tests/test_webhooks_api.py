@@ -12,8 +12,8 @@ from sqlalchemy import func, select
 from app.core.crypto import decrypt_text
 from app.core.db import get_session
 from app.domain.models import RawEvent
-from app.main import app
 from scripts.simulate_webhook import dumps, scenarios, sign_meta
+from tests.route_helpers import all_routes
 
 APP_SECRET = "segredo-de-app-ficticio"
 HOOK_SECRET = "w" * 48
@@ -37,14 +37,19 @@ def d360_env(monkeypatch):
 
 
 @pytest.fixture
-def client():
+def app(whatsapp_enabled):
+    return whatsapp_enabled
+
+
+@pytest.fixture
+def client(app):
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
 
 
 @pytest.fixture
-def db_client(session_factory, client):
+def db_client(session_factory, client, app):
     def _session():
         with session_factory() as s:
             yield s
@@ -210,10 +215,29 @@ def test_logs_sem_conteudo_nem_segredo(d360_env, db_client, caplog):
 # ---------------------------------------------------------------- garantia: só leitura
 
 
-def test_nenhuma_rota_de_envio():
-    for route in app.routes:
-        path = getattr(route, "path", "")
-        methods = getattr(route, "methods", set()) or set()
-        assert "send" not in path.lower()
-        if "POST" in methods:
-            assert path == URL, f"rota POST inesperada: {path}"
+# Escritas permitidas: o webhook (só recebe) e as ações do painel e do atalho.
+# Nenhuma delas fala com o WhatsApp; uma rota POST nova precisa entrar aqui.
+ALLOWED_POST = {
+    URL,
+    "/painel/importar",
+    "/painel/compartilhar",
+    "/painel/importar/{import_id}/telefone",
+    "/painel/importar/{import_id}/confirmar",
+    "/painel/importar/{import_id}/cancelar",
+    "/painel/importar/{import_id}/desfazer",
+    "/painel/aparelhos",
+    "/painel/aparelhos/{token_id}/revogar",
+    "/api/importacoes/atalho",
+}
+
+
+def test_nenhuma_rota_de_envio(app):
+    routes = all_routes(app)
+    assert len(routes) > 10  # a varredura enxerga as rotas dos routers incluídos
+    posts = set()
+    for path, methods in routes:
+        assert "send" not in path.lower() and "mensage" not in path.lower()
+        if methods & {"POST", "PUT", "PATCH", "DELETE"}:
+            posts.add(path)
+    contacts = {p for p in posts if p.startswith("/painel/contatos")}
+    assert posts - contacts == ALLOWED_POST

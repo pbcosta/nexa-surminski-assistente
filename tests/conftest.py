@@ -31,13 +31,28 @@ def _clear_caches():
     get_settings.cache_clear()
 
 
+@pytest.fixture
+def whatsapp_enabled(monkeypatch):
+    """App com a WhatsApp Cloud API LIGADA (testes das etapas 02 e 03; desligada em
+    produção nesta fase, D40). Devolve uma instância própria da aplicação."""
+    monkeypatch.setenv("WHATSAPP_CLOUD_ENABLED", "true")
+    get_settings.cache_clear()
+    from app.main import create_app
+
+    app = create_app()
+    get_settings.cache_clear()  # o teste ainda pode mudar outras variáveis
+    return app
+
+
 # ---------------------------------------------------------------- banco descartável
 # Base própria (`<banco>_test_wh`), separada da usada em test_db.py, para os testes
 # de webhooks. Pulada se o Postgres estiver fora do ar (docker compose up -d db).
 
 DATA_TABLES = (
     "audit_logs",
+    "chat_aliases",
     "chat_imports",
+    "upload_tokens",
     "usage_logs",
     "history_sync_chunks",
     "system_alerts",
@@ -99,6 +114,7 @@ def web(session_factory, monkeypatch):
 
     monkeypatch.setenv("PANEL_USER", "dra")
     monkeypatch.setenv("PANEL_PASSWORD", "senha-ficticia-longa")
+    get_settings.cache_clear()  # importar app.main já leu as configurações
     panel_auth.limiter.reset()
 
     def _session():

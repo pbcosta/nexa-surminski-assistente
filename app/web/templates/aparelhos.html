@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Aparelhos{% endblock %}
+{% block main %}
+<h1>Configurações · Aparelhos</h1>
+<p>Cada iPhone que envia conversas pelo atalho <strong>Enviar ao Assistente</strong> precisa de um token de envio. O token só envia arquivos: não lê nada, não lista contatos e não apaga nada. Ele vale {{ days }} dias e pode ser revogado a qualquer momento. No Android não é preciso token: o app do painel usa o seu login.</p>
+<form id="novo-aparelho">
+  <label for="nome-aparelho">Nome do aparelho</label>
+  <input id="nome-aparelho" type="text" maxlength="60" required placeholder="iPhone da Dra.">
+  <button type="submit">Criar token</button>
+</form>
+<div id="token-novo" class="destaque" hidden>
+  <p><strong>Copie agora: este token aparece só desta vez.</strong> Cole-o quando o atalho pedir, ao instalar.</p>
+  <p><code id="token-texto"></code> <button type="button" id="copiar-token">Copiar</button></p>
+  <p>Endereço do atalho: <code>{{ url }}</code></p>
+</div>
+<h2>Aparelhos cadastrados</h2>
+{% if rows %}
+<ul>
+  {% for r in rows %}
+  <li>{{ r.device_name }} · {{ state(r) }} · criado em {{ r.created_at | data }} · vence em {{ r.expires_at | data }} · último uso: {% if r.last_used_at %}{{ r.last_used_at | data }}{% else %}nunca{% endif %}
+    {% if active(r) %} <button type="button" class="revogar" data-id="{{ r.id }}">Revogar</button>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nenhum aparelho cadastrado.</p>{% endif %}
+{% endblock %}

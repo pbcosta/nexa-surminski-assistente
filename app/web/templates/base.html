@@ -4,12 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Painel{% endblock %} · Assistente Surminski</title>
+  <meta name="theme-color" content="#1d2f4a">
+  <link rel="manifest" href="/painel/manifest.webmanifest">
+  <link rel="icon" href="/painel/icones/icone-192.png">
+  <link rel="apple-touch-icon" href="/painel/icones/icone-192.png">
   <link rel="stylesheet" href="/painel/arquivos/painel.css">
   <script src="/painel/arquivos/importar.js" defer></script>
   <script src="/painel/arquivos/contatos.js" defer></script>
+  <script src="/painel/arquivos/aparelhos.js" defer></script>
 </head>
 <body>
-  <header><nav><a href="/painel/importar">Assistente Surminski · Importar conversa</a> <a href="/painel/contatos">Revisar contatos</a></nav></header>
+  <header><nav><a href="/painel/importar">Assistente Surminski · Importar conversas</a> <a href="/painel/desatualizadas">Conversas desatualizadas</a> <a href="/painel/contatos">Revisar contatos</a> <a href="/painel/aparelhos">Aparelhos</a></nav></header>
   <main>{% block main %}{% endblock %}
     <p id="aviso" role="status" aria-live="polite"></p>
   </main>

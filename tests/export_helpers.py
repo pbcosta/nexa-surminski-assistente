@@ -115,3 +115,43 @@ def add_message(session_factory, contact_id, at, text=None, out=False, mtype="te
             s.add(Media(message=m, **media))
         s.commit()
         return m.id
+
+
+# ---------------------------------------------------------------- conversas longas (05b)
+
+ANA = "Ana Exemplo"  # nome fictício salvo na agenda
+BASE = datetime(2026, 3, 10, 8, 0, tzinfo=UTC)  # 05:00 em Brasília
+
+
+def lines(n: int, start: int = 0, author: str = ANA, step_minutes: int = 3) -> list[tuple]:
+    """Mensagens fictícias: (minuto, autor, texto). Contato fala nos pares."""
+    out = []
+    for i in range(start, start + n):
+        who = author if i % 2 == 0 else DRA
+        out.append((i * step_minutes, who, f"mensagem ficticia numero {i}"))
+    return out
+
+
+def _local(minutes: int):
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    return (BASE + timedelta(minutes=minutes)).astimezone(ZoneInfo("America/Sao_Paulo"))
+
+
+def android_text(msgs: list[tuple]) -> str:
+    return "".join(f"{_local(m):%d/%m/%Y %H:%M} - {who}: {text}\n" for m, who, text in msgs)
+
+
+def ios_text(msgs: list[tuple]) -> str:
+    return "".join(
+        f"[{_local(m):%d/%m/%Y, %H:%M}:{7 + m % 40:02d}] {who}: {text}\r\n" for m, who, text in msgs
+    )
+
+
+def android_named_zip(msgs: list[tuple], name: str = ANA, files: dict | None = None) -> bytes:
+    return make_zip({f"Conversa do WhatsApp com {name}.txt": android_text(msgs), **(files or {})})
+
+
+def ios_named_zip(msgs: list[tuple], files: dict | None = None) -> bytes:
+    return make_zip({"_chat.txt": ios_text(msgs), **(files or {})})

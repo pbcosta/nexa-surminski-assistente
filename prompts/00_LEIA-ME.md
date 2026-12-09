@@ -13,8 +13,8 @@
 | 03 | 03_midia_transcricao.md | Transcrição de áudio, leitura de PDF e imagem | feita |
 | 04 | 04_importacao_exportacao.md | Importação de conversas exportadas (.zip Android e iOS) | feita |
 | 05 | 05_classificacao_contatos.md | Cliente / lead / pessoal + lista de exclusão | feita |
-| **05b** | **05b_virada_exportacao.md** | **API desligada, importação múltipla, compartilhar do celular (Android: app do painel; iPhone: atalho), reexportação incremental, processamento logo após importar** | **próxima** |
-| 06 | 06_cadastro_clientes.md | Extração de nome, CPF, e-mail, endereço com validação e trecho de origem | a fazer |
+| 05b | 05b_virada_exportacao.md | API desligada, importação múltipla, compartilhar do celular (Android: app do painel; iPhone: atalho), reexportação incremental, processamento logo após importar | feita |
+| **06** | **06_cadastro_clientes.md** | **Extração de nome, CPF, e-mail, endereço com validação e trecho de origem** | **próxima** |
 | 07 | 07_ficha_e_registro.md | Registro diário, ficha do caso, resumo, categoria, status sugerido | a fazer |
 | 08 | 08_busca_e_assistente.md | Indexação e assistente de perguntas com citações e cobertura | a fazer |
 | 09 | 09_planilha_excel.md | Clientes.xlsx + pastas de cada cliente no Google Drive | a fazer |

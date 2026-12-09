@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import not_, or_, select
 from sqlalchemy.orm import Session
 
-from app.domain.models import Contact, Media, MediaStatus, Message
+from app.domain.models import Contact, Media, MediaStatus, Message, MessageOrigin
 from app.services.media import storage
 from app.services.media.policy import (
     delete_files,
@@ -63,6 +63,8 @@ def _claim_next(session: Session, now: datetime) -> Media | None:
         .where(
             not_(in_grace_sql(now)),  # carência: nem processa, nem apaga
             Media.status == MediaStatus.PENDING,
+            # Mídia de export já chega com o arquivo: nunca se pede nada à Meta (05b).
+            Message.origin != MessageOrigin.EXPORT,
             Media.attempts < DOWNLOAD_MAX_ATTEMPTS,
             or_(Media.next_attempt_at.is_(None), Media.next_attempt_at <= now),
         )

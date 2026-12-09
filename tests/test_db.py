@@ -206,3 +206,41 @@ def test_migracao_0005_preserva_decisoes_e_volta(engine, test_db_url):
     command.upgrade(cfg, "head")
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE media, messages, contacts, raw_events CASCADE"))
+
+
+def test_migracao_0006_cobertura_e_volta(engine, test_db_url):
+    cfg = _alembic_cfg(test_db_url)
+    engine.dispose()
+    command.downgrade(cfg, "0005")
+    with engine.begin() as conn:
+        cid = conn.execute(
+            text(
+                "INSERT INTO contacts (wa_id_hash, wa_id, classification, excluded) "
+                "VALUES ('m6', 'x', 'client', false) RETURNING id"
+            )
+        ).scalar()
+        conn.execute(
+            text(
+                "INSERT INTO chat_imports (status, contact_id, export_format, message_count, "
+                "media_count, first_at, last_at, finished_at) VALUES "
+                "('done', :c, 'android', 1, 0, '2026-03-10 12:00+00', '2026-03-11 12:00+00', "
+                "'2026-03-12 12:00+00')"
+            ),
+            {"c": cid},
+        )
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT last_import_at, covered_until FROM contacts WHERE id = :c"), {"c": cid}
+        ).one()
+        assert row[0].day == 12 and row[1].day == 11
+        assert conn.execute(text("SELECT processed_at FROM chat_imports")).scalar() is not None
+        conn.execute(text("UPDATE chat_imports SET status = 'undone'"))
+    engine.dispose()
+    command.downgrade(cfg, "0005")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT status::text FROM chat_imports")).scalar() == "cancelled"
+    engine.dispose()
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE chat_imports, contacts CASCADE"))

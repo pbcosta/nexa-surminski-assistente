@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from app.services.chat_import.errors import ImportRefusedError
+from app.services.chat_import.errors import GROUP_PT, ImportRefusedError
 
 TZ = ZoneInfo("America/Sao_Paulo")
 Kind = Literal["text", "media", "omitted", "deleted"]
@@ -97,7 +97,7 @@ def _timestamp(g: tuple[str | None, ...]) -> tuple[datetime, bool]:
         y += 2000
     if half:
         if not 1 <= h <= 12:
-            raise ImportRefusedError("O formato de hora da conversa não foi reconhecido.")
+            raise ImportRefusedError("Hora em formato desconhecido.")
         h = h % 12 + (12 if half.lower() == "p" else 0)
     try:
         local = datetime(
@@ -105,7 +105,7 @@ def _timestamp(g: tuple[str | None, ...]) -> tuple[datetime, bool]:
         )
     except ValueError:
         raise ImportRefusedError(
-            "O formato de data da conversa não foi reconhecido (esperado: dia/mês/ano)."
+            "Data em formato desconhecido. O sistema aceita só dia/mês/ano."
         ) from None
     return local.astimezone(UTC), second is None
 
@@ -160,7 +160,7 @@ def parse_chat(raw: str) -> ParsedChat:
         body = "\n".join([text, *lines[1:]])
         if not sep or _SYSTEM.search(text):
             if _GROUP.search(first):
-                raise ImportRefusedError("Conversas de grupo não podem ser importadas.")
+                raise ImportRefusedError(GROUP_PT)
             chat.ignored_system += 1
             continue
         msg = _build(author.strip(), at, minute_only, body, fmt)
@@ -169,7 +169,7 @@ def parse_chat(raw: str) -> ParsedChat:
             continue
         chat.messages.append(msg)
     if len(chat.authors) > 2:
-        raise ImportRefusedError("Conversas de grupo não podem ser importadas.")
+        raise ImportRefusedError(GROUP_PT)
     if not chat.messages:
         raise ImportRefusedError("A conversa não tem mensagens.")
     return chat

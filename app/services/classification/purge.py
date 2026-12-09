@@ -19,6 +19,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.domain.models import (
+    ChatAlias,
     ChatImport,
     ChatImportStatus,
     Contact,
@@ -76,8 +77,14 @@ def _purge_imports(session: Session, contact: Contact, now: datetime) -> list[st
     return [finish(i, ChatImportStatus.CANCELLED, now) for i in open_items if _cites(i, contact)]
 
 
-PURGE_STEPS: list[PurgeStep] = [_purge_imports, _purge_messages]
-COVERED_TABLES = {"messages", "media", "chat_imports", "usage_logs"}
+def _purge_aliases(session: Session, contact: Contact, now: datetime) -> list[str | None]:
+    """Sem o alias, uma reexportação do contato expurgado volta a pedir confirmação."""
+    session.execute(delete(ChatAlias).where(ChatAlias.contact_id == contact.id))
+    return []
+
+
+PURGE_STEPS: list[PurgeStep] = [_purge_imports, _purge_messages, _purge_aliases]
+COVERED_TABLES = {"messages", "media", "chat_imports", "usage_logs", "chat_aliases"}
 
 # Sinais de "cliente de verdade" além da classe. Etapa 06: cadastro conferido;
 # 07: ficha; 10: kit gerado.
@@ -98,6 +105,9 @@ def _wipe_identity(contact: Contact, now: datetime) -> None:
     contact.classification_confidence = None
     contact.classified_up_to_message_id = None
     contact.purge_after = None
+    contact.last_import_at = None
+    contact.covered_until = None
+    contact.pipeline_requested_at = None
     if contact.excluded and contact.classification != ContactClassification.PERSONAL:
         contact.classification = ContactClassification.UNKNOWN
     contact.content_purged_at = now

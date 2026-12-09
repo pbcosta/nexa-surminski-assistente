@@ -122,42 +122,20 @@ def _merge(session: Session, msg: Message, parsed: ParsedMessage, writer: _Media
     return filled
 
 
-def import_chat(
-    session: Session,
-    contact: Contact,
-    contact_author: str,
-    chat: ParsedChat,
-    archive: ChatArchive,
-    written: list[str],
-    now: datetime | None = None,
-) -> Counter:
-    """Importa dentro da transação do chamador (que faz commit ou rollback).
-
-    `written` recebe os arquivos gravados; em caso de erro, o chamador os apaga.
-    """
-    now = now or datetime.now(UTC)
-    if lock_and_check_blocked(session, contact):
-        raise ImportRefusedError(BLOCKED_PT)
-    writer = _MediaWriter(archive, contact, now)
-    writer.paths = written
-    stats: Counter = Counter()
-
+def _existing(session: Session, contact: Contact, chat: ParsedChat) -> list[Message]:
     first = min(m.sent_at for m in chat.messages) - WINDOW
     last = max(m.sent_at for m in chat.messages) + WINDOW
-    existing = session.scalars(
-        select(Message)
-        .where(Message.contact_id == contact.id, Message.sent_at.between(first, last))
-        .options(selectinload(Message.media))
-    ).all()
-    # Só vale ler os anexos duas vezes se houver arquivo conhecido para comparar.
-    compare = any(m.file_sha256 for msg in existing for m in msg.media)
+    return list(
+        session.scalars(
+            select(Message)
+            .where(Message.contact_id == contact.id, Message.sent_at.between(first, last))
+            .options(selectinload(Message.media))
+        ).all()
+    )
 
-    def sha(msg: ParsedMessage) -> str | None:
-        if not compare or not writer.has(msg):
-            return None
-        return hashlib.sha256(archive.read_media(msg.attachment or "")).hexdigest()
 
-    incoming = [
+def _incoming(chat: ParsedChat, contact_author: str, sha=lambda _m: None) -> list[Incoming]:
+    return [
         Incoming(
             direction=(MessageDirection.IN if m.author == contact_author else MessageDirection.OUT),
             sent_at=m.sent_at,
@@ -167,6 +145,53 @@ def import_chat(
         )
         for m in chat.messages
     ]
+
+
+def overlaps(session: Session, contact: Contact, contact_author: str, chat: ParsedChat) -> bool:
+    """O arquivo tem ao menos uma mensagem já gravada para o contato (deduplicação D31)?
+
+    Usado para confirmar a associação pelo alias (D43): o título igual não basta.
+    """
+    existing = _existing(session, contact, chat)
+    if not existing:
+        return False
+    incoming = _incoming(chat, contact_author)
+    matched = pair(incoming, existing)
+    return any(incoming[i].type != DELETED for i in matched)
+
+
+def import_chat(
+    session: Session,
+    contact: Contact,
+    contact_author: str,
+    chat: ParsedChat,
+    archive: ChatArchive,
+    written: list[str],
+    now: datetime | None = None,
+    chat_import_id: int | None = None,
+) -> Counter:
+    """Importa dentro da transação do chamador (que faz commit ou rollback).
+
+    `written` recebe os arquivos gravados; em caso de erro, o chamador os apaga.
+    `chat_import_id` marca as mensagens criadas (o "Desfazer" remove só estas).
+    """
+    now = now or datetime.now(UTC)
+    if lock_and_check_blocked(session, contact):
+        raise ImportRefusedError(BLOCKED_PT)
+    writer = _MediaWriter(archive, contact, now)
+    writer.paths = written
+    stats: Counter = Counter()
+
+    existing = _existing(session, contact, chat)
+    # Só vale ler os anexos duas vezes se houver arquivo conhecido para comparar.
+    compare = any(m.file_sha256 for msg in existing for m in msg.media)
+
+    def sha(msg: ParsedMessage) -> str | None:
+        if not compare or not writer.has(msg):
+            return None
+        return hashlib.sha256(archive.read_media(msg.attachment or "")).hexdigest()
+
+    incoming = _incoming(chat, contact_author, sha)
     pairs = pair(incoming, existing)
     known = set(
         session.scalars(
@@ -199,6 +224,7 @@ def import_chat(
             type=item.type,
             text=parsed.text,
             sent_at=item.sent_at,
+            chat_import_id=chat_import_id,
         )
         session.add(msg)
         known.add(wamid)

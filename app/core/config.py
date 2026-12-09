@@ -27,7 +27,10 @@ class Settings(BaseSettings):
     MEDIA_DIR: str = "/data/media"
     DOMAIN: str = "localhost"
 
-    # WhatsApp Cloud API (coexistência) — somente leitura
+    # WhatsApp Cloud API (coexistência) — somente leitura. DESLIGADA nesta fase (D40):
+    # a entrada é só o .zip exportado pela advogada. Com False, o webhook não existe,
+    # os jobs de eventos brutos não rodam e nenhuma variável abaixo é exigida.
+    WHATSAPP_CLOUD_ENABLED: bool = False
     WHATSAPP_APP_SECRET: SecretStr = SecretStr("")
     WHATSAPP_VERIFY_TOKEN: SecretStr = SecretStr("")
     WHATSAPP_ACCESS_TOKEN: SecretStr = SecretStr("")
@@ -84,6 +87,15 @@ class Settings(BaseSettings):
     # Importação sem confirmação da advogada é descartada depois deste prazo.
     IMPORT_CONFIRM_HOURS: int = Field(default=72, ge=1)
     IMPORT_INTERVAL_SECONDS: int = Field(default=60, ge=5)
+
+    # Modo exportação (etapa 05b)
+    # Token de envio do atalho do iPhone: validade em dias (aviso 15 dias antes).
+    UPLOAD_TOKEN_DAYS: int = Field(default=180, ge=1, le=365)
+    UPLOAD_TOKEN_MAX_PER_HOUR: int = Field(default=30, ge=1, le=500)
+    # Prazo para "Desfazer" uma importação.
+    IMPORT_UNDO_DAYS: int = Field(default=7, ge=1, le=30)
+    # Cliente/lead sem importação há mais que isso: "Conversas desatualizadas".
+    EXPORT_STALE_DAYS: int = Field(default=7, ge=1)
 
     # Classificação de contatos (etapa 05)
     CLASSIFY_MIN_CONFIDENCE: float = Field(default=0.8, ge=0.5, le=1)

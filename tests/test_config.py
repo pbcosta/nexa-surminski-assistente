@@ -9,13 +9,24 @@ from app.core.config import Settings
 ENV_EXAMPLE = Path(__file__).resolve().parent.parent / ".env.example"
 
 
-def _env_example_keys() -> dict[str, str]:
+def _env_example_keys(commented: bool = True) -> dict[str, str]:
+    """Variáveis do .env.example. `commented` inclui o bloco "Desligado nesta fase"."""
+    pattern = r"^(?:# )?([A-Z0-9_]+)=(.*)$" if commented else r"^([A-Z0-9_]+)=(.*)$"
     keys = {}
     for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^([A-Z0-9_]+)=(.*)$", line)
+        m = re.match(pattern, line)
         if m:
             keys[m.group(1)] = m.group(2)
     return keys
+
+
+def test_env_example_whatsapp_desligado_e_comentado():
+    active = _env_example_keys(commented=False)
+    assert active["WHATSAPP_CLOUD_ENABLED"] == "false"
+    for k in _env_example_keys():
+        if k.startswith(("WHATSAPP_", "D360_")) and k != "WHATSAPP_CLOUD_ENABLED":
+            assert k not in active, f"{k} deveria estar no bloco comentado"
+    assert "WABA_ID" not in active and "BSP_PROVIDER" not in active
 
 
 def test_env_example_tem_oauth_do_google_e_nenhuma_conta_de_servico():

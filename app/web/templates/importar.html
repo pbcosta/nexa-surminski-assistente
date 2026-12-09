@@ -1,18 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Importar conversa{% endblock %}
+{% block title %}Importar conversas{% endblock %}
 {% block main %}
-<h1>Importar conversa</h1>
-<p>No WhatsApp, abra a conversa, escolha <strong>Exportar conversa</strong> e <strong>Anexar mídia</strong>. Envie aqui o arquivo <code>.zip</code>. O arquivo é apagado depois da importação.</p>
-<form id="envio">
-  <label for="arquivo">Arquivo .zip</label>
-  <input id="arquivo" type="file" accept=".zip,application/zip" required>
+<h1>Importar conversas</h1>
+{% if shared == "falhou" %}
+<p class="destaque" role="alert">Não consegui receber o arquivo compartilhado. Nada se perdeu: a conversa continua no WhatsApp. Abra o painel e envie de novo (compartilhe outra vez ou use o botão abaixo).</p>
+{% endif %}
+{% for t in expiring %}
+<p class="destaque">O token do aparelho “{{ t.device_name }}” vence em {{ t.expires_at | data }}. Crie um novo em <a href="/painel/aparelhos">Aparelhos</a> e atualize o atalho do iPhone.</p>
+{% endfor %}
+<p>No WhatsApp, abra a conversa, toque em <strong>Exportar conversa</strong> e escolha <strong>Anexar mídia</strong> (Android) ou <strong>Com todas as mídias</strong> (iPhone). Pelo celular, compartilhe direto com o <strong>Assistente Surminski</strong> (Android) ou com o atalho <strong>Enviar ao Assistente</strong> (iPhone). Aqui você pode enviar vários arquivos <code>.zip</code> de uma vez. Cada arquivo é cifrado ao chegar e apagado depois da importação.</p>
+<form id="envio" data-max-mb="{{ max_zip_mb }}">
+  <label for="arquivo">Arquivos .zip (um por conversa)</label>
+  <input id="arquivo" type="file" accept=".zip,application/zip" multiple required>
   <button type="submit">Enviar</button>
 </form>
+<ul id="progresso" aria-live="polite"></ul>
+<details>
+  <summary>Limites da exportação do WhatsApp</summary>
+  <ul>
+    <li>Com mídia, o WhatsApp exporta só as mensagens mais recentes (cerca de 10 mil, segundo fontes não oficiais); sem mídia, cerca de 40 mil. Conversas antigas e longas podem vir cortadas.</li>
+    <li>Se o arquivo ficar grande demais para compartilhar, exporte <strong>sem mídia</strong> e mande os documentos importantes à parte; depois, uma nova exportação com mídia completa o que faltar.</li>
+    <li>Mensagens apagadas, de visualização única e temporárias não vêm no arquivo. Figurinhas não são lidas.</li>
+    <li>O horário vem só até o minuto. Limite deste painel: {{ max_zip_mb }} MB por arquivo.</li>
+  </ul>
+</details>
 <h2>Importações recentes</h2>
 {% if items %}
 <ul>
   {% for i in items %}
-  <li><a href="/painel/importar/{{ i.id }}">Importação {{ i.id }}</a>: {{ status_pt[i.status] }} · {{ i.message_count }} mensagens · {{ i.first_at | data }} a {{ i.last_at | data }}</li>
+  <li><a href="/painel/importar/{{ i.id }}">Importação {{ i.id }}</a>: {{ stage(i) }} · {{ i.message_count }} mensagens · {{ i.first_at | data }} a {{ i.last_at | data }} · pelo {{ channel_pt.get(i.channel, i.channel) }}
+    {% if i.contact_id %} · {{ codigo(i.contact_id) }}{% endif %}
+    {% if can_undo(i) %} <button type="button" class="desfazer" data-id="{{ i.id }}">Desfazer</button> <small>(até {{ undo_deadline(i) | data }})</small>{% endif %}
+  </li>
   {% endfor %}
 </ul>
 {% else %}<p>Nenhuma importação ainda.</p>{% endif %}

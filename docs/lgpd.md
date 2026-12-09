@@ -2,6 +2,18 @@
 
 Papéis: o **escritório Surminski Santos** é o controlador e a **NEXA Intelligence** é a operadora.
 
+> **Modo exportação (09/12/2026, D40):** não há integração com a Meta nem com BSP. As conversas entram só pelo `.zip` que a advogada exporta **no próprio celular** e envia ao painel. A seção da etapa 02 descreve um código que está desligado (`WHATSAPP_CLOUD_ENABLED=false`) e não recebe dados.
+
+## Fornecedores que recebem dados (suboperadores, contas em nome do escritório)
+| Fornecedor | O que recebe | Quando |
+|---|---|---|
+| **Anthropic** | amostra mascarada de texto (classificação), imagens e PDFs escaneados | só para cliente ou lead, exceto a amostra de classificação de contato ainda não classificado (etapa 05) |
+| **OpenAI** | áudios | só de cliente ou lead |
+| **Google Drive** (conta do escritório) | pastas dos clientes, planilha | etapa 09 em diante |
+| VPS (hospedagem) | banco e arquivos, sempre cifrados | sempre |
+
+Meta e BSP (360dialog ou outro) **não** estão nesta lista: a API do WhatsApp não foi contratada.
+
 ## Medidas técnicas já implementadas (etapa 01)
 
 | Medida | Onde |
@@ -13,7 +25,7 @@ Papéis: o **escritório Surminski Santos** é o controlador e a **NEXA Intellig
 | Verificação de dados reais antes de cada commit | `scripts/check_pii.py` + pre-commit |
 | Nenhum endpoint de envio de mensagens | teste `test_nao_ha_rota_de_envio_nem_docs_publicas` |
 
-## Etapa 02 (webhooks do WhatsApp)
+## Etapa 02 (webhooks do WhatsApp): DESLIGADA desde a etapa 05b
 
 | Medida | Onde |
 |---|---|
@@ -81,8 +93,23 @@ Terceiros que recebem conteúdo (suboperadores, contas em nome do escritório): 
 
 Limites: backups do banco guardam o conteúdo até expirarem (etapa 12); menções ao contato na conversa de outro contato permanecem.
 
+## Etapa 05b (modo exportação)
+
+| Medida | Onde |
+|---|---|
+| A exportação acontece no celular da advogada, por ação dela ("Exportar conversa"). O sistema não acessa o WhatsApp | `docs/guia_exportacao.md` |
+| O `.zip` é cifrado em blocos já no recebimento (painel, app do Android e atalho do iPhone) e apagado depois da importação. Multipart do atalho lido em streaming, sem `/tmp`; multipart no painel recusado (415) | `staging.py`, `chat_import/multipart.py`, `api/imports.py` |
+| O app instalável (PWA) **não guarda conteúdo no aparelho**: o service worker não usa cache nem armazenamento; o arquivo compartilhado fica só na memória até ser enviado | `app/web/static/sw.js` |
+| Token do atalho do iPhone: só envia `.zip`; o banco guarda só o HMAC; vence em 180 dias; revogável; limite de envios; 401 sem detalhes; mascarado nos logs | `services/upload_tokens.py`, `api/shortcut.py` |
+| Conversa nova enviada pelo atalho não vai à IA antes da confirmação da advogada | `service._build`, `pipeline.py` |
+| Alias da conversa guarda só o HMAC do nome; é apagado no expurgo do contato | `chat_aliases`, `purge._purge_aliases` |
+| "Desfazer" remove as mensagens da importação e o que foi derivado delas, com registro na trilha (sem conteúdo) | `chat_import/undo.py` |
+| Logs sem título da conversa, nome do arquivo, telefone, conteúdo ou token | testes `test_reexport`, `test_shortcut` |
+| Contato pessoal ou excluído exportado por engano: importação recusada e zip apagado na hora | `service._build` |
+
 ## A implementar nas próximas etapas
 - Mídia e textos de fornecedor/outro e de contatos a revisar ainda não têm prazo (etapa 12).
 - Backups: prazo e exclusão (etapa 12).
 - Revisão geral da retenção (mídias, `raw_events`, `usage_logs`) e tela de configuração (etapa 12).
-- Login com 2FA no painel (etapa 11).
+- Login com usuário e senha, perfis admin e suporte (etapa 11).
+- QR code do token de envio (D41, pendente de dependência).

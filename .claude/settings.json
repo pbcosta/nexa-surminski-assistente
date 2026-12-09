@@ -6,7 +6,9 @@
       "Bash(docker compose:*)", "Bash(git status)", "Bash(git diff:*)"
     ],
     "deny": [
-      "Read(./.env)", "Read(./.env.*)", "Read(/data/**)", "Read(/media/**)",
+      "Read(./.env)", "Read(./.env.local)", "Read(./.env.production)",
+      "Read(./.env.*.local)", "Read(./.env.prod*)",
+      "Read(/data/**)", "Read(/media/**)",
       "Bash(git push:*)"
     ]
   }

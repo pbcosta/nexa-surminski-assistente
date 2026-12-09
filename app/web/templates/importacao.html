@@ -3,12 +3,14 @@
 {% block main %}
 <h1>Importação {{ item.id }}</h1>
 <dl>
-  <dt>Situação</dt><dd>{{ status }}</dd>
+  <dt>Situação</dt><dd>{{ status }}{% if associated %} · {{ associated }}{% endif %} · enviada pelo {{ channel }}</dd>
   {% if item.title %}<dt>Conversa com</dt><dd>{{ item.title }}</dd>{% endif %}
   <dt>Período</dt><dd>{{ item.first_at | data }} a {{ item.last_at | data }}</dd>
   <dt>Totais</dt><dd>{{ item.message_count }} mensagens, {{ item.media_count }} anexos</dd>
-  {% if contact %}<dt>Contato</dt><dd>{{ contact.saved_name or contact.profile_name or "(sem nome)" }} · {{ contact.phone or "(sem telefone)" }} · {{ class_pt[contact.classification.value] }}</dd>{% endif %}
+  {% if contact %}<dt>Contato</dt><dd>{{ codigo(contact.id) }} · {{ contact.saved_name or contact.profile_name or "(sem nome)" }} · {{ contact.phone or "(sem telefone)" }} · {{ class_pt[contact.classification.value] }}</dd>{% endif %}
+  {% if summary %}<dt>Resumo</dt><dd>{{ summary }}</dd>{% endif %}
   {% if item.n_new is not none %}<dt>Resultado</dt><dd>{{ item.n_new }} novas, {{ item.n_duplicate }} já existentes, {{ item.n_media }} mídias importadas</dd>{% endif %}
+  {% if contact and contact.covered_until %}<dt>Conversa lida até</dt><dd>{{ contact.covered_until | data }}</dd>{% endif %}
 </dl>
 {% if waiting %}
 <p><strong>Confira o contato, o período e os totais antes de confirmar.</strong> Pessoas diferentes podem ter o mesmo nome.</p>
@@ -44,5 +46,7 @@
   <button type="submit">Confirmar importação</button>
 </form>
 {% endif %}
+{% if item.associated_by == "alias" and contact %}<p>Associada a {{ codigo(contact.id) }} pela importação anterior. Se não for este contato, use <strong>Desfazer</strong>.</p>{% endif %}
+{% if undoable %}<p><button id="desfazer" type="button" data-id="{{ item.id }}">Desfazer esta importação</button> Remove só as mensagens que esta importação trouxe. Disponível até {{ deadline | data }}.</p>{% endif %}
 {% if cancellable %}<button id="cancelar" type="button" data-id="{{ item.id }}">Cancelar e apagar o arquivo</button>{% endif %}
 {% endblock %}

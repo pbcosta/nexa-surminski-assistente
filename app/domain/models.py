@@ -159,6 +159,12 @@ class Contact(TimestampMixin, Base):
     # Fim da carência (só pessoal pela IA). Pessoal sem prazo = apagar já.
     purge_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     content_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Modo exportação (05b): última importação concluída e data/hora da última mensagem
+    # do export mais recente ("conversa lida até").
+    last_import_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    covered_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Cadeia pós-importação pedida e ainda não concluída (app.services.pipeline).
+    pipeline_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     messages: Mapped[list["Message"]] = relationship(back_populates="contact")
 
@@ -192,6 +198,10 @@ class Message(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     raw_event_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_events.id", ondelete="SET NULL")
+    )
+    # Importação que criou a mensagem ("Desfazer" remove só estas).
+    chat_import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chat_imports.id", ondelete="SET NULL"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -292,6 +302,12 @@ class ChatImportStatus(enum.StrEnum):
     DONE = "done"
     FAILED = "failed"
     CANCELLED = "cancelled"
+    UNDONE = "undone"  # desfeita pela advogada: as mensagens criadas foram removidas
+
+
+class ChatImportChannel(enum.StrEnum):
+    PANEL = "panel"  # tela de importação ou app do painel (Android)
+    SHORTCUT = "shortcut"  # atalho do iPhone, com token de envio
 
 
 class ChatImport(TimestampMixin, Base):
@@ -324,8 +340,65 @@ class ChatImport(TimestampMixin, Base):
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error_type: Mapped[str | None] = mapped_column(String(64))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    channel: Mapped[str] = mapped_column(
+        String(16), default=ChatImportChannel.PANEL.value, server_default="panel", nullable=False
+    )
+    upload_token_id: Mapped[int | None] = mapped_column(
+        ForeignKey("upload_tokens.id", ondelete="SET NULL")
+    )
+    # Como o contato foi associado: phone, alias ou lawyer (confirmação na tela).
+    associated_by: Mapped[str | None] = mapped_column(String(16))
+    # "Conversa lida até" antes desta importação (resumo "N novas desde ...").
+    previous_covered_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fim da cadeia pós-importação (classificação, mídia...).
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_chat_imports_status_next", "status", "next_attempt_at"),)
+
+
+class ChatAlias(Base):
+    """Lembra a associação de uma conversa exportada a um contato (05b, D43).
+
+    Guarda só o HMAC do título normalizado (nome no arquivo ou autor do _chat.txt).
+    """
+
+    __tablename__ = "chat_aliases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False
+    )
+    alias_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    # "title" (nome no arquivo, Android) ou "author" (autor das mensagens do contato).
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    confirmed_by: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("contact_id", "alias_hash", "kind", name="uq_chat_aliases_contact_hash"),
+    )
+
+
+class UploadToken(Base):
+    """Token de envio do atalho do iPhone: só permite mandar .zip para a fila (D41).
+
+    O token em si nunca é guardado: só o HMAC.
+    """
+
+    __tablename__ = "upload_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):
