@@ -1,3 +1,5 @@
+> **Desligada em 09/12/2026 (etapa 05b).** O escritório não vai contratar a API. O código fica no repositório, inativo com `WHATSAPP_CLOUD_ENABLED=false`. Não execute este prompt de novo.
+
 # Etapa 02 · Receptor de webhooks do WhatsApp (coexistência)
 
 Contexto: o número do escritório continua no app WhatsApp Business no celular da advogada e é conectado à Cloud API em modo **coexistência** (Embedded Signup, por BSP oficial ou Tech Provider). Consulte a documentação atual da Meta ("Onboard WhatsApp Business app users") e registre a URL em `docs/decisoes.md`.

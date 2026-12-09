@@ -1,3 +1,5 @@
+> **Atualização de 09/12/2026:** a importação deixou de ser complemento e passou a ser o **único canal** de entrada. A etapa 05b amplia esta etapa (várias conversas de uma vez, compartilhar do celular, associação lembrada, processamento logo após importar). As menções a `history` e webhooks abaixo valem só se a API for religada.
+
 # Etapa 04 · Importação de conversas exportadas (complemento do histórico)
 
 A sincronização oficial traz 6 meses de texto, mas só traz mídia dos últimos 14 dias. Para os clientes ativos com áudios mais antigos, a advogada exporta a conversa pelo próprio WhatsApp ("Exportar conversa" → "Anexar mídia") **uma única vez**. Esta etapa importa esse arquivo.

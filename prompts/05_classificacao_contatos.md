@@ -1,5 +1,7 @@
 # Etapa 05 · Classificação de contatos (cliente, lead ou pessoal)
 
+> **Modo exportação (09/12/2026):** a advogada normalmente não exporta conversas pessoais; a classificação vira rede de segurança para exports feitos por engano. "Mensagens novas descartadas na entrada" passa a significar: importação de contato bloqueado ou em carência é recusada e o `.zip` é apagado.
+
 O número do escritório pode ter conversas pessoais. Elas **não podem** ser resumidas nem cadastradas.
 
 1. Para cada contato novo, ou com pouco contexto, rode a classificação com `MODEL_FAST` usando uma amostra limitada das primeiras e das últimas mensagens (no máximo ~3 mil tokens), só texto, com **CPF, e-mail e telefone mascarados** pela mesma regra do filtro de logs:
