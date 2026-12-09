@@ -8,7 +8,8 @@
    - Confirme `WHATSAPP_CLOUD_ENABLED=false` e que nenhuma variável `WHATSAPP_*`/`D360_*` está preenchida.
    - O Caddy aceita uploads até `IMPORT_MAX_ZIP_MB` e não grava o corpo em disco.
 2. **Implantação com a advogada** (reunião de ~1 h, com conversas fictícias primeiro):
-   - a NEXA roda `scripts/criar_usuario.py --papel admin` e a **própria advogada** digita a senha dela; depois a NEXA cria a conta `suporte`; testar login da admin no celular e no computador;
+   - **fase de testes:** a NEXA pode criar a conta admin com o usuário definitivo da advogada e senha provisória (`scripts/criar_usuario.py --papel admin --usuario <definitivo> --provisoria`) e usá-la só com conversas fictícias; a conta `suporte` é criada à parte;
+   - **na implantação, antes de qualquer conversa real:** a advogada entra e define a própria senha em Configurações → "Definir minha senha" (a NEXA digita a senha provisória e ela digita a nova, sem a NEXA ver); depois, "sair de todos os aparelhos" e conferir que a faixa de senha provisória sumiu; a partir daí a NEXA usa só a conta `suporte`; testar login da admin no celular e no computador;
    - **Android:** instalar o app do painel pelo Chrome ("Instalar app"), exportar uma conversa fictícia com mídia e compartilhar → "Assistente Surminski";
    - **iPhone:** adicionar o painel à Tela de Início pelo Safari; criar o token em Configurações → Aparelhos; instalar o atalho "Enviar ao Assistente" pelo link do iCloud e colar o token; exportar uma conversa fictícia com mídia e compartilhar → atalho;
    - nos dois: testar também o plano B (Salvar em Arquivos/Downloads → Importar conversas);
