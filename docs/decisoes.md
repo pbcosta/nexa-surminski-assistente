@@ -146,6 +146,7 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - O ffmpeg converte para Opus/OGG mono 16 kHz 32 kbit/s quando o formato não é aceito, o arquivo passa de 24 MB ou o áudio passa de `TRANSCRIBE_SEGMENT_SECONDS` (600 s, em trechos). A documentação não informa limite de duração; os trechos são precaução.
 - Anthropic: `MODEL_FAST` com `output_config.effort = "low"` (transcrição fiel, não raciocínio) e saída estruturada (`output_config.format` com JSON Schema) para imagens. `stop_reason = refusal` falha a mídia sem nova tentativa; `max_tokens` conta como erro.
 - **Atenção:** a documentação da OpenAI informa que o `gpt-4o-mini-transcribe` **será desligado em 26/02/2027** e recomenda o `gpt-transcribe`. A troca é só de `MODEL_TRANSCRIBE`, mas afeta custo: decidir com a advogada antes de fevereiro de 2027.
+- **Revista na D59 (10/12/2026):** `MODEL_TRANSCRIBE = gpt-transcribe`.
 
 ### D26 · Fila de mídia no PostgreSQL e falhas
 - Mesma técnica da D15: `FOR UPDATE SKIP LOCKED`, uma transação por item. O processador usa `FOR NO KEY UPDATE` porque o `UsageLog`, gravado em outra sessão durante a chamada de IA, referencia a linha da mídia.
@@ -366,7 +367,7 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - Preços padrão (consultados em 10/12/2026):
   - Claude Haiku 5.5: US$ 0,10 de entrada e 0,50 de saída por milhão de tokens. Prompt acima de 100 mil tokens custa 0,50 e 2,50, mas os blocos daqui ficam bem abaixo disso. Leitura de cache a 0,1× e escrita a 1,25×.
   - Claude Sonnet 5.5: US$ 2 e 10, leitura de cache a US$ 0,10 e escrita a 1,25×.
-  - gpt-4o-mini-transcribe: US$ 1,25 por milhão de tokens de entrada de áudio e US$ 5 de saída. Sem tokens, US$ 0,003 por minuto. A página da OpenAI marca o modelo como *Deprecated*: **pendência** de trocar `MODEL_TRANSCRIBE` (decisão de custo, fica para a usuária).
+  - gpt-4o-mini-transcribe: US$ 1,25 por milhão de tokens de entrada de áudio e US$ 5 de saída. Sem tokens, US$ 0,003 por minuto. A página da OpenAI marca o modelo como *Deprecated*: **pendência** de trocar `MODEL_TRANSCRIBE` (decisão de custo, fica para a usuária). **Resolvida na D59.**
 - Cache de prompt: as instruções fixas (`registro_diario.md`, `ficha_caso.md`) vão no `system` com `cache_control: ephemeral` (5 min). Nada que varie por chamada entra no `system`. O mínimo cacheável é de 512 tokens nesses modelos, e os prompts têm cerca de 900. A cadeia faz várias chamadas seguidas, então o cache é lido dentro dos 5 minutos.
 
 ### D58 · Ligações, travas, expurgo e desfazer
@@ -384,3 +385,29 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - Preços, cache (mínimo de 512 tokens, multiplicadores) e `output_config` da API Claude: cópia empacotada da skill `claude-api` (atualizada em 03/11/2026). Páginas públicas: https://platform.claude.com/docs/en/about-claude/pricing e https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 - https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe (preço e status *Deprecated*)
 - Python `smtplib` e `ssl` (biblioteca padrão) para o e-mail de alerta.
+
+## 2026-12-10 · Ajuste (modelo de transcrição)
+
+### D59 · `gpt-transcribe` no lugar do `gpt-4o-mini-transcribe` (decisão da usuária; revisão da D25)
+- **Motivo:** o guia de speech-to-text da OpenAI diz que `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` e `gpt-4o-transcribe-diarize` "are deprecated and will shut down on February 26, 2027". Ele chama o `gpt-transcribe` de "the recommended model for transcribing recorded speech in its original language". A página do modelo não traz status nem snapshot com data: só o alias `gpt-transcribe`.
+- **O que mudou:**
+  - `MODEL_TRANSCRIBE` agora é `gpt-transcribe`, no `config.py` e no `.env.example`. O `.env` de cada ambiente precisa ser atualizado à mão.
+  - **Idioma:** o guia diz "For `gpt-transcribe`, `languages` replaces the singular `language` field. Don't send both fields." Agora mandamos `languages=["pt"]`. Os modelos antigos, se voltarem por configuração, continuam com `language` (`audio.language_params`, por prefixo do nome, com snapshots). O SDK instalado (openai 3.61.0) já aceita `languages` e `keywords`.
+- **O que não mudou:**
+  - Formatos aceitos: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav e webm, até 25 MB por arquivo. A conversão por ffmpeg para Opus/OGG e a divisão em trechos de 600 s ficam como estavam. A documentação não informa limite de duração.
+  - `response_format`: não mandamos o campo, e o padrão é `json`. A restrição "só `json`" da D25 era do modelo antigo; para o `gpt-transcribe`, a referência não lista restrição.
+  - `prompt`: não usamos. A referência não informa o limite de tamanho para este modelo.
+  - Também não usamos `keywords`, novo e só do `gpt-transcribe` ("literal terms you expect to hear"). Fica como melhoria possível, por exemplo com termos jurídicos fixos e nunca com nomes de clientes. Exige decisão da usuária, porque o texto vai à OpenAI.
+  - `logprobs` (`include`): não é suportado pelo `gpt-transcribe`, segundo a referência, e não o usávamos.
+- **Custo:**
+  - A página do modelo informa US$ 0,0045 por minuto de áudio. O modelo antigo custava US$ 1,25 e 5 por milhão de tokens, cerca de US$ 0,003 por minuto pela estimativa anterior. O custo por minuto sobe cerca de 50%, mas as transcrições continuam só de cliente e lead (D20).
+  - A referência da API mostra, no exemplo do `gpt-transcribe`, `usage` do tipo `tokens`, embora a cobrança seja por duração. Por isso, `estimate_cost` passou a usar o preço por minuto **sempre** que o modelo tem `per_minute` e a duração é conhecida (ffprobe ou `usage.seconds`), mesmo com tokens na resposta.
+  - `LLM_PRICES_USD` ganhou `gpt-transcribe: {per_minute: 0.0045}`. O preço por token do modelo antigo fica na tabela, caso a troca seja desfeita.
+- Testes: o modelo e o `languages=["pt"]` vão na chamada sem `language`; o modelo antigo continua com `language`; o custo é gravado por minuto mesmo com tokens na resposta.
+- **Não testado contra a API real:** só com o cliente simulado. Conferir a primeira transcrição real (painel de uso da OpenAI e `usage_logs`) depois do deploy.
+
+### Referências consultadas (2026-12-10)
+- https://developers.openai.com/api/docs/models/gpt-transcribe (endpoints, US$ 0,0045/min, streaming)
+- https://developers.openai.com/api/docs/guides/speech-to-text (descontinuação, `languages`, `keywords`, formatos, 25 MB)
+- https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create (parâmetros, objeto `usage`, `logprobs`)
+- https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe (comparação: *Deprecated*, US$ 1,25 e 5 por milhão de tokens)

@@ -492,8 +492,10 @@ def test_custo_estimado_pela_tabela():
     record = UsageRecord(input_tokens=1_000_000, output_tokens=100_000, cache_read_tokens=1_000_000)
     assert estimate_cost("claude-haiku-5-5", record) == pytest.approx(0.10 + 0.05 + 0.01)
     assert estimate_cost("claude-sonnet-5-5", record) == pytest.approx(2.0 + 1.0 + 0.10)
-    audio = UsageRecord(audio_seconds=120)
-    assert estimate_cost("gpt-4o-mini-transcribe", audio) == pytest.approx(0.006)
+    audio = UsageRecord(audio_seconds=120, input_tokens=14, output_tokens=45)
+    assert estimate_cost("gpt-transcribe", audio) == pytest.approx(0.009)  # por minuto
+    tokens = UsageRecord(input_tokens=1_000_000, output_tokens=0, audio_seconds=60)
+    assert estimate_cost("gpt-4o-mini-transcribe", tokens) == pytest.approx(1.25)
     assert estimate_cost("modelo-desconhecido", record) is None
 
 

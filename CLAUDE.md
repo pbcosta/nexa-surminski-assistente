@@ -51,7 +51,7 @@ api/ (FastAPI, login usuário + senha) ── recebe .zip em blocos cifrados ─
    ▼
 worker/ (logo após cada importação; varredura de segurança a cada 15 min)
    ├─ lê _chat.txt (Android/iOS), associa ao contato, deduplica (reexportação = só o novo)
-   ├─ mídia → transcreve áudio (gpt-4o-mini-transcribe) / lê PDF e imagem (Claude)
+   ├─ mídia → transcreve áudio (gpt-transcribe) / lê PDF e imagem (Claude)
    ├─ classifica contato (cliente / lead / pessoal / ...) → Claude Haiku 5.5
    ├─ extrai cadastro + valida CPF                        → Claude Haiku 5.5 + regra local
    ├─ atualiza registro diário e ficha do caso            → Claude Haiku/Sonnet 5.5
@@ -70,7 +70,7 @@ web/ (painel privado: usuário + senha, instalável no celular)
 ```
 
 - **Stack:** Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, PostgreSQL 16 + pgvector, worker com APScheduler e fila no próprio PostgreSQL (D15), Jinja2 + HTMX no painel, `openpyxl` para Excel, `docxtpl` + LibreOffice headless para o kit em PDF, Docker Compose e Caddy (HTTPS) numa VPS.
-- **Modelos de IA:** `claude-haiku-5-5` (classificação, extração e registro diário), `claude-sonnet-5-5` (ficha do caso e respostas), `gpt-4o-mini-transcribe` (áudio). Todos os nomes de modelo ficam em `config.py`, nunca espalhados pelo código.
+- **Modelos de IA:** `claude-haiku-5-5` (classificação, extração e registro diário), `claude-sonnet-5-5` (ficha do caso e respostas), `gpt-transcribe` (áudio; D59). Todos os nomes de modelo ficam em `config.py`, nunca espalhados pelo código.
 - **Contas de terceiros:** todas em nome do escritório (API Anthropic, API OpenAI, Google Drive). Não há conta de Meta/BSP nesta fase. A NEXA nunca pede senhas.
 
 ## 4. Estrutura do repositório

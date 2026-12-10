@@ -9,8 +9,12 @@ Fluxo:
    - a duração passa de `TRANSCRIBE_SEGMENT_SECONDS` (divide em trechos).
 4. Transcreve cada trecho e junta os textos na ordem.
 
-Formatos aceitos pela API (consultado em 2026-12-01): flac, mp3, mp4, mpeg, mpga,
-m4a, ogg, wav, webm. Ver docs/decisoes.md (D25).
+Formatos aceitos pela API (conferido em 2026-12-10 para `gpt-transcribe`): flac, mp3,
+mp4, mpeg, mpga, m4a, ogg, wav, webm; até 25 MB por arquivo. Ver docs/decisoes.md (D25,
+revista na D59).
+
+Idioma: `gpt-transcribe` recebe `languages` (lista) no lugar de `language`; a
+documentação pede para não mandar os dois. Os modelos antigos continuam com `language`.
 """
 
 from __future__ import annotations
@@ -48,6 +52,16 @@ ACCEPTED_MIME = {
     "audio/webm": "webm",
     "audio/flac": "flac",
 }
+
+
+# Modelos (e snapshots) que ainda usam o campo `language` no singular.
+_SINGULAR_LANGUAGE = ("whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe")
+
+
+def language_params(model: str, language: str) -> dict[str, object]:
+    if model.startswith(_SINGULAR_LANGUAGE):
+        return {"language": language}
+    return {"languages": [language]}
 
 
 class TranscriptionError(RuntimeError):
@@ -174,7 +188,7 @@ def _transcribe_part(
                 result = client.audio.transcriptions.create(
                     model=settings.MODEL_TRANSCRIBE,
                     file=(part.name, fh),
-                    language=settings.TRANSCRIBE_LANGUAGE,
+                    **language_params(settings.MODEL_TRANSCRIBE, settings.TRANSCRIBE_LANGUAGE),
                 )
         except openai.APIStatusError as exc:
             raise TranscriptionError(f"erro da API OpenAI (status {exc.status_code})") from None

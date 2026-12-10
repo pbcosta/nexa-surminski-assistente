@@ -62,7 +62,7 @@ def test_defaults_dos_modelos_e_rotina(monkeypatch):
     s = Settings(_env_file=None)
     assert s.MODEL_FAST == "claude-haiku-5-5"
     assert s.MODEL_SMART == "claude-sonnet-5-5"
-    assert s.MODEL_TRANSCRIBE == "gpt-4o-mini-transcribe"
+    assert s.MODEL_TRANSCRIBE == "gpt-transcribe"
     assert s.PROCESS_INTERVAL_MINUTES == 15
     assert s.RETENTION_RAW_MEDIA_DAYS == 30
     assert s.GOOGLE_DRIVE_ROOT_NAME == "Assistente Surminski"

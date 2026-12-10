@@ -39,6 +39,15 @@ class FakeFfmpeg:
         return SimpleNamespace(stdout=b"")
 
 
+@pytest.fixture(autouse=True)
+def _modelo_atual(monkeypatch):
+    """Fixa o modelo dos testes (o .env local pode ter outro)."""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("MODEL_TRANSCRIBE", "gpt-transcribe")
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def ffmpeg(monkeypatch):
     fake = FakeFfmpeg()
@@ -53,7 +62,8 @@ def test_ogg_opus_vai_direto_sem_conversao(ffmpeg):
     assert result.duration_seconds == 12.5 and result.segments == 1
     assert [Path(c[0]).name for c in ffmpeg.calls] == ["ffprobe"]
     call = api.calls[0]
-    assert call["model"] == "gpt-4o-mini-transcribe" and call["language"] == "pt"
+    assert call["model"] == "gpt-transcribe" and call["languages"] == ["pt"]
+    assert "language" not in call  # a documentação pede para não mandar os dois
     assert call["file_name"].endswith(".ogg")
 
 
@@ -118,3 +128,27 @@ def test_ffmpeg_real_com_audio_sintetico(tmp_path):
     result = transcribe(src.read_bytes(), "audio/aac", client=api)
     assert 2.5 < result.duration_seconds < 3.5
     assert api.calls[0]["file_name"] == "audio.ogg" and api.calls[0]["size"] > 0
+
+
+def test_modelo_antigo_continua_com_language_no_singular(ffmpeg, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("MODEL_TRANSCRIBE", "gpt-4o-mini-transcribe-2025-12-15")
+    get_settings.cache_clear()
+    api = FakeOpenAI()
+    transcribe(b"OggS" + b"0" * 100, "audio/ogg", client=api)
+    call = api.calls[0]
+    assert call["language"] == "pt" and "languages" not in call
+
+
+def test_custo_da_transcricao_por_minuto(ffmpeg, session_factory):
+    from sqlalchemy import select
+
+    from app.domain.models import UsageLog
+
+    api = FakeOpenAI()  # usage em tokens, como no exemplo da documentação
+    transcribe(b"OggS" + b"0" * 100, "audio/ogg", client=api, session_factory=session_factory)
+    with session_factory() as s:
+        row = s.scalar(select(UsageLog))
+    assert row.model == "gpt-transcribe" and row.audio_seconds == 12.5
+    assert float(row.cost_usd) == pytest.approx(12.5 / 60 * 0.0045, abs=1e-6)  # 6 casas

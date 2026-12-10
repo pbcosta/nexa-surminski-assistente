@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: SecretStr = SecretStr("")
     MODEL_FAST: str = "claude-haiku-5-5"
     MODEL_SMART: str = "claude-sonnet-5-5"
-    MODEL_TRANSCRIBE: str = "gpt-4o-mini-transcribe"
+    MODEL_TRANSCRIBE: str = "gpt-transcribe"
 
     # Google Drive — OAuth da conta do escritório (não conta de serviço)
     GOOGLE_OAUTH_CLIENT_ID: str = ""
@@ -140,7 +140,8 @@ class Settings(BaseSettings):
     # fila de resumos pausa até o dia seguinte e a NEXA recebe um e-mail sem conteúdo.
     LLM_DAILY_BUDGET_USD: float = Field(default=5.0, gt=0)
     # Preço por milhão de tokens (US$), por modelo. Conferir na página de preços de cada
-    # fornecedor (URLs em docs/decisoes.md, D57). Transcrição sem tokens: "per_minute".
+    # fornecedor (URLs em docs/decisoes.md, D57 e D59). Com "per_minute" e duração
+    # conhecida, o custo é por minuto (gpt-transcribe é cobrado pela duração do áudio).
     LLM_PRICES_USD: dict[str, dict[str, float]] = {
         "claude-haiku-5-5": {
             "input": 0.10,
@@ -154,7 +155,9 @@ class Settings(BaseSettings):
             "cache_read": 0.10,
             "cache_write": 2.50,
         },
-        "gpt-4o-mini-transcribe": {"input": 1.25, "output": 5.00, "per_minute": 0.003},
+        "gpt-transcribe": {"per_minute": 0.0045},
+        # Anterior (desligado pela OpenAI em 26/02/2027), mantido para trocas de volta.
+        "gpt-4o-mini-transcribe": {"input": 1.25, "output": 5.00},
     }
 
     # Alertas técnicos por e-mail para a NEXA (sem nomes nem conteúdo). Sem SMTP_HOST ou

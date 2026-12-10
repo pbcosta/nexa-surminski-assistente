@@ -89,15 +89,16 @@ def estimate_cost(model: str, record: UsageRecord) -> float | None:
     prices = get_settings().LLM_PRICES_USD.get(model)
     if prices is None:
         return None
-    per_token = (
+    if "per_minute" in prices and record.audio_seconds:
+        # Cobrado pela duração do áudio (gpt-transcribe, D59), mesmo que a resposta
+        # traga tokens.
+        return record.audio_seconds / 60 * prices["per_minute"]
+    return (
         (record.input_tokens or 0) * prices.get("input", 0)
         + (record.output_tokens or 0) * prices.get("output", 0)
         + (record.cache_read_tokens or 0) * prices.get("cache_read", prices.get("input", 0))
         + (record.cache_write_tokens or 0) * prices.get("cache_write", prices.get("input", 0))
     ) / 1_000_000
-    if not (record.input_tokens or record.output_tokens) and record.audio_seconds:
-        return record.audio_seconds / 60 * prices.get("per_minute", 0)
-    return per_token
 
 
 def _save(
