@@ -132,6 +132,14 @@ def oracle(monkeypatch) -> Oracle:
 pytestmark = pytest.mark.usefixtures("media_dir")
 
 
+@pytest.fixture(autouse=True)
+def _sem_ficha_do_caso(monkeypatch):
+    """Estes testes contam só as chamadas do cadastro: a etapa 07 tem os seus."""
+    from app.services.case_files import service as case_files
+
+    monkeypatch.setattr(case_files, "pipeline_step", lambda *a, **k: None)
+
+
 # ---------------------------------------------------------------- importação
 
 

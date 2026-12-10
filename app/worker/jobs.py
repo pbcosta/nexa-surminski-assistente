@@ -10,6 +10,7 @@ Uso sob demanda (console do servidor):
     python -m app.worker.jobs process-imports  # conversas exportadas + cadeia pós-importação
     python -m app.worker.jobs run-pipeline     # só a cadeia dos contatos pendentes (05b)
     python -m app.worker.jobs extract-registrations  # cadastro de clientes e leads (06)
+    python -m app.worker.jobs update-case-files      # registro diário e ficha do caso (07)
     python -m app.worker.jobs purge-media      # retenção dos arquivos brutos
 """
 
@@ -19,6 +20,7 @@ import sys
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.logging import configure_logging
+from app.services.case_files.service import CaseFilesReport, update_pending
 from app.services.chat_import.service import ImportReport, process_imports
 from app.services.classification.purge import purge_due_contacts
 from app.services.classification.service import ClassifyReport, classify_pending
@@ -86,6 +88,7 @@ def process_media() -> ProcessReport:
             extra={f"n_{k}": int(v) for k, v in vars(report).items()},
         )
     extract_registrations()  # depois da mídia: transcrições e documentos já lidos
+    update_case_files()  # depois do cadastro: registro diário e ficha do caso
     return report
 
 
@@ -100,6 +103,21 @@ def extract_registrations() -> ExtractReport:
         logger.info(
             "worker: cadastro",
             extra={f"n_{k}": v for k, v in vars(report).items() if isinstance(v, int)},
+        )
+    return report
+
+
+def update_case_files() -> CaseFilesReport:
+    """Varredura do registro diário e da ficha (continua os dias antigos pendentes)."""
+    try:
+        report = update_pending(get_sessionmaker())
+    except Exception as exc:
+        logger.error("worker: ficha/registro falhou", extra={"error_type": type(exc).__name__})
+        return CaseFilesReport()
+    if report.contacts or report.paused:
+        logger.info(
+            "worker: ficha e registro diário",
+            extra={f"n_{k}": int(v) for k, v in vars(report).items()},
         )
     return report
 
@@ -183,6 +201,7 @@ JOBS = {
     "process-imports": import_chats,
     "run-pipeline": run_pipeline,
     "extract-registrations": extract_registrations,
+    "update-case-files": update_case_files,
     "purge-media": purge_media,
     "classify-contacts": classify_contacts,
     "purge-contacts": purge_contacts,

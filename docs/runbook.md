@@ -153,5 +153,20 @@ Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloade
 - Custo: `SELECT date_trunc('day', created_at), count(*), sum(input_tokens), sum(output_tokens) FROM usage_logs WHERE service = 'registration_extraction' GROUP BY 1 ORDER BY 1 DESC;`.
 - Alerta `registration_failed:<contato>`: um bloco foi pulado depois de 3 falhas. Veja `usage_logs.error_type`. Para ler de novo o contato inteiro (as sugestões já gravadas não se duplicam): `UPDATE clients SET extracted_up_to_message_id = 0 WHERE contact_id = <id>; UPDATE media SET registration_read_at = NULL WHERE message_id IN (SELECT id FROM messages WHERE contact_id = <id>);` e rode o job.
 
+## Ficha do caso e registro diário (etapa 07)
+
+- Roda na cadeia pós-importação (passo `daily_log_and_case_sheet`, depois do cadastro) e no fim de `process-media` (varredura). Sob demanda: `docker compose exec worker python -m app.worker.jobs update-case-files`.
+- Variáveis (padrão): `IMPORT_MAX_LLM_CALLS` 40, `DAILY_LOG_CHUNK_MAX_CHARS` 12000, `DAILY_LOG_MAX_DAYS_PER_CALL` 10, `DAILY_LOG_SMART_THRESHOLD` 40, `DAILY_LOG_MEDIA_WAIT_HOURS` 6, `CASE_FILES_BATCH` 20, `CASE_FILES_MAX_ATTEMPTS` 3, `LLM_DAILY_BUDGET_USD` 5.0 e `LLM_PRICES_USD` (JSON).
+- E-mail de alerta: `ALERT_EMAIL_TO`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` e `SMTP_SECURITY` (`starttls` ou `ssl`). Sem `SMTP_HOST` ou `ALERT_EMAIL_TO`, o alerta fica só no painel e no log.
+- Migração 0008: tabelas `daily_logs` e `case_sheets`, e as colunas `contact_id`, `chat_import_id`, `cache_read_tokens`, `cache_write_tokens` e `cost_usd` em `usage_logs`. As linhas antigas de `usage_logs` ficam sem custo. Depois do deploy, a varredura gera registros e fichas de todo cliente e lead aos poucos, dentro dos tetos.
+- A imagem passa a copiar `templates/` (área, categoria e status vêm da aba `Listas`). Se a advogada pedir uma opção nova, amplie o intervalo do nome definido no template e recrie API e worker.
+- Situação (só metadados): `SELECT contact_id, pending_days, dirty, attempts, next_attempt_at, generated_at, scanned_at FROM case_sheets ORDER BY contact_id;` e `SELECT contact_id, count(*), sum(audio_count), bool_and(sheet_applied) FROM daily_logs GROUP BY 1;`.
+- Gasto do dia (São Paulo): `SELECT service, model, count(*), round(sum(cost_usd), 4) FROM usage_logs WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1, 2;`. Custo por importação: `SELECT chat_import_id, count(*), round(sum(cost_usd), 4) FROM usage_logs WHERE chat_import_id IS NOT NULL GROUP BY 1 ORDER BY 1 DESC;`.
+- Alertas:
+  - `llm_budget:AAAA-MM-DD`: teto do dia atingido. Os resumos voltam sozinhos à meia-noite. Para liberar antes, suba `LLM_DAILY_BUDGET_USD` e recrie o worker.
+  - `daily_logs_pending:<contato>`: dias antigos ainda sem resumo. Eles andam nas varreduras, do mais recente para o mais antigo.
+  - `case_files_failed:<contato>`: a IA falhou 3 vezes. Veja `usage_logs.error_type`. A próxima varredura tenta de novo.
+- Refazer todos os registros de um contato (custa chamadas): `DELETE FROM daily_logs WHERE contact_id = <id>; UPDATE case_sheets SET content = NULL, dirty = true WHERE contact_id = <id>;` e rode o job.
+
 ## Deploy na VPS
 A definir na etapa 13.

@@ -1,6 +1,9 @@
 """Cliente fino da API Anthropic: visão (imagens e páginas de PDF) e texto curto.
 
-- Modelo vem de `MODEL_FAST` (config). Nenhum nome de modelo fora de `config.py`.
+- Modelo vem de `MODEL_FAST` (config), ou de `MODEL_SMART` quando o chamador pede
+  (`model=`). Nenhum nome de modelo fora de `config.py`.
+- `cache_system=True` marca as instruções fixas com `cache_control` (cache de prompt;
+  etapa 07). Nada que mude por chamada vai no `system`.
 - Toda chamada grava `UsageLog` (tokens e duração), com sucesso ou com erro.
 - O conteúdo enviado e recebido nunca vai para os logs.
 - O SDK já repete 429/5xx com recuo; aqui não há retentativa extra. As novas
@@ -96,10 +99,28 @@ def text_call(
     session_factory: SessionFactory | None,
     json_schema: dict[str, Any] | None = None,
     client: anthropic.Anthropic | None = None,
+    model: str | None = None,
+    effort: str = "low",
+    cache_system: bool = False,
+    contact_id: int | None = None,
+    chat_import_id: int | None = None,
 ) -> str:
-    """Envia texto ao MODEL_FAST. Mesmas regras de `vision_call`."""
+    """Envia texto ao MODEL_FAST (ou ao `model` indicado). Mesmas regras de `vision_call`."""
     content = [{"type": "text", "text": text}]
-    return _call(system_prompt, content, service, None, session_factory, json_schema, client)
+    return _call(
+        system_prompt,
+        content,
+        service,
+        None,
+        session_factory,
+        json_schema,
+        client,
+        model=model,
+        effort=effort,
+        cache_system=cache_system,
+        contact_id=contact_id,
+        chat_import_id=chat_import_id,
+    )
 
 
 def _call(
@@ -110,21 +131,36 @@ def _call(
     session_factory: SessionFactory | None,
     json_schema: dict[str, Any] | None,
     client: anthropic.Anthropic | None,
+    *,
+    model: str | None = None,
+    effort: str = "low",  # tarefas diretas, sem raciocínio longo
+    cache_system: bool = False,
+    contact_id: int | None = None,
+    chat_import_id: int | None = None,
 ) -> str:
-    model = get_settings().MODEL_FAST
-    output_config: dict[str, Any] = {"effort": "low"}  # tarefas diretas, sem raciocínio longo
+    model = model or get_settings().MODEL_FAST
+    output_config: dict[str, Any] = {"effort": effort}
     if json_schema is not None:
         output_config["format"] = {"type": "json_schema", "schema": json_schema}
+    system: str | list[dict[str, Any]] = system_prompt
+    if cache_system:
+        system = [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
 
     api = client or _client()  # fora do registro de uso: sem chave, não houve chamada
     with track_usage(
-        session_factory, service=service, provider=PROVIDER, model=model, media_id=media_id
+        session_factory,
+        service=service,
+        provider=PROVIDER,
+        model=model,
+        media_id=media_id,
+        contact_id=contact_id,
+        chat_import_id=chat_import_id,
     ) as usage:
         try:
             response = api.messages.create(
                 model=model,
                 max_tokens=MAX_TOKENS,
-                system=system_prompt,
+                system=system,
                 messages=[{"role": "user", "content": content}],
                 output_config=output_config,
             )
@@ -133,6 +169,10 @@ def _call(
         except anthropic.APIConnectionError:
             raise LLMError("falha de conexão com a API Anthropic") from None
         usage.add_tokens(response.usage.input_tokens, response.usage.output_tokens)
+        usage.add_cache(
+            getattr(response.usage, "cache_read_input_tokens", None),
+            getattr(response.usage, "cache_creation_input_tokens", None),
+        )
         if response.stop_reason == "refusal":
             raise LLMRefusalError("o modelo recusou a solicitação")
         if response.stop_reason == "max_tokens":

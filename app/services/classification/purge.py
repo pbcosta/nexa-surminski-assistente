@@ -27,6 +27,7 @@ from app.domain.models import (
     Media,
     Message,
 )
+from app.services.case_files.records import has_case_sheet, purge_case_files
 from app.services.chat_import import staging
 from app.services.chat_import.contacts import phone_variants
 from app.services.chat_import.parser import normalize_text
@@ -87,6 +88,7 @@ def _purge_aliases(session: Session, contact: Contact, now: datetime) -> list[st
 PURGE_STEPS: list[PurgeStep] = [
     _purge_imports,
     purge_registration,  # antes das mensagens: as evidências apontam para elas
+    purge_case_files,  # registros diários e ficha do caso (etapa 07)
     _purge_messages,
     _purge_aliases,
 ]
@@ -98,11 +100,16 @@ COVERED_TABLES = {
     "chat_aliases",
     "clients",
     "field_evidences",
+    "daily_logs",
+    "case_sheets",
 }
 
 # Sinais de "cliente de verdade" além da classe. Etapa 06: cadastro conferido;
 # 07: ficha; 10: kit gerado.
-SAFEGUARDS: list[Callable[[Session, Contact], bool]] = [has_confirmed_registration]
+SAFEGUARDS: list[Callable[[Session, Contact], bool]] = [
+    has_confirmed_registration,
+    has_case_sheet,
+]
 
 
 def needs_extra_confirmation(session: Session, contact: Contact) -> bool:

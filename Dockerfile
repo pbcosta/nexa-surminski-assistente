@@ -24,6 +24,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+# Modelos do escritório (planilha e kit): as listas de área, categoria e status vêm daqui.
+COPY templates ./templates
 
 RUN useradd --system --uid 10001 --home /srv/app appuser \
     && mkdir -p /data/media && chown appuser /data/media

@@ -331,3 +331,56 @@ Formato: data · decisão · motivo · alternativas descartadas.
 
 ### Referências consultadas (2026-12-10)
 - Documentação de saída estruturada da API Claude (JSON Schema aceito: `anyOf`, `null`, `enum`; sem `minLength`/`minimum`), na cópia empacotada da skill `claude-api` (atualizada em 03/11/2026). Página pública: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+## 2026-12-10 · Etapa 07 (ficha do caso e registro diário)
+
+### D53 · Um registro por dia de mensagem, refeito pela "impressão digital" do dia
+- `daily_logs` (único por contato e dia) usa o dia da **mensagem** no fuso de São Paulo, nunca o dia da importação. Uma importação com meses de histórico gera um registro para cada dia com conversa.
+- `fingerprint` = hash dos IDs das mensagens do dia e das mídias já lidas. Reexportação com mensagens novas num dia antigo, áudio transcrito depois e "Desfazer" mudam o hash, e o dia é refeito inteiro. Os outros dias não são tocados nem cobrados de novo.
+- Um dia com áudio ou documento ainda em leitura espera até `DAILY_LOG_MEDIA_WAIT_HOURS` (6). Depois disso é resumido assim mesmo e refeito quando a leitura chegar. Isso evita pagar duas vezes no caso normal sem travar o dia se a leitura falhar.
+- A quantidade de áudios transcritos é contada no código, não pela IA.
+- O texto enviado para o resumo leva CPF, e-mail e telefone **mascarados** (`mask_text`), porque o resumo não precisa deles. O cadastro (D50) continua sem máscara.
+
+### D54 · Ficha incremental, com fonte em toda afirmação, e o status da advogada intocado
+- `case_sheets` (uma por contato): a IA (`MODEL_SMART`, esforço `medium`) recebe a ficha anterior e os registros com `sheet_applied = false` e devolve a ficha completa. O registro refeito volta a `false` e é reaplicado. O prompt pede para juntar itens e não duplicar.
+- Toda afirmação (fato, valor, parte, documento recebido ou faltante, próxima ação e o resumo) guarda `message_ids`. O código aceita só IDs que estavam na entrada e que ainda existem. Afirmação sem fonte é descartada. O resumo fica com até 8 linhas. Data de fato inválida vira a data da mensagem citada.
+- Área, categoria e status: **saída estruturada com `enum`** a partir da aba `Listas` do template, conferida de novo no código. As listas são lidas dos nomes definidos do próprio `.xlsx` (`lst_Area`, `lst_Categoria`, `lst_Status`), com zip e XML da biblioteca padrão, sem cópia no código e sem dependência nova.
+- O status sugerido fica só em `case_sheets.suggested_status`. `Client.status` é da advogada e nunca é escrito pela IA. Área e categoria vão para o `Client` só se ele estiver vazio ou ainda tiver a sugestão anterior; se a advogada mudou, fica o valor dela. Resumo, próxima ação e pendências (documentos faltantes) são copiados para o `Client` (planilha, etapa 09).
+- O registro diário cita só mensagens **do próprio dia**, e o código confere.
+
+### D55 · Dias curtos agrupados numa chamada (decisão da usuária)
+- Dias seguidos vão juntos até `DAILY_LOG_CHUNK_MAX_CHARS` (12.000) e `DAILY_LOG_MAX_DAYS_PER_CALL` (10). A resposta traz um registro por dia. Dia com mais de `DAILY_LOG_SMART_THRESHOLD` (40) mensagens vai sozinho, com `MODEL_SMART`.
+- **Proteção pedida pela usuária:** no grupo, um dia que falte, apareça repetido, venha sem resumo ou cite mensagem de outro dia (ou inexistente) é refeito sozinho numa chamada própria, que também entra no teto. Na chamada individual, citação inválida é retirada e item sem fonte sai. Se o dia não vier, conta como falha (novas tentativas com espera de 2 e 4 min; depois, alerta `case_files_failed:<contato>`).
+- Teste com três dias vizinhos do mesmo assunto ("pensão") em que a IA falsa cita a mensagem do dia seguinte.
+
+### D56 · Tetos de custo (decisão da usuária)
+- `IMPORT_MAX_LLM_CALLS` (40) por contato e por rodada, somando registros, refeitos e ficha. Uma chamada fica reservada à ficha.
+- Se tudo cabe no teto, os dias vão do mais antigo para o mais recente (prompt da etapa). Se não cabe, a rodada faz os dias **mais recentes** que couberem, e as varreduras seguintes (a cada 15 min) continuam **do mais recente para o mais antigo**, sem pedir autorização à advogada. A ficha incorpora cada leva.
+- Enquanto houver dias pendentes, o painel recebe o alerta `daily_logs_pending:<contato>`: "CLI-0003: N dias antigos ainda sem resumo...". Ele traz só o código do contato e some quando zera. `case_sheets.pending_days` serve à tela da etapa 11.
+- **Teto diário global** `LLM_DAILY_BUDGET_USD` (padrão US$ 5): soma o custo estimado de **todas** as chamadas de IA do dia (São Paulo). Atingido, só a fila de resumos (registro e ficha, na cadeia e na varredura) pausa até 00:00. Transcrição, leitura, classificação e cadastro continuam, porque sem eles a importação fica incompleta. No primeiro estouro do dia: alerta técnico `llm_budget:AAAA-MM-DD` e **e-mail para a NEXA** com valores e data, sem nomes nem conteúdo.
+- O custo em `usage_logs` vem com contato (só o ID, sem FK, para sobreviver ao expurgo como a trilha) e importação (`chat_import_id`, só na cadeia pós-importação).
+- **Limite aceito:** o teto é conferido **antes** de cada chamada, então o dia pode passar do teto pelo valor de uma chamada.
+
+### D57 · Custo estimado, cache de prompt e preços
+- `usage_logs` ganhou `cache_read_tokens`, `cache_write_tokens` e `cost_usd`. A estimativa usa a tabela `LLM_PRICES_USD` (US$ por milhão de tokens), configurável. Modelo sem preço: custo nulo e aviso no log.
+- Preços padrão (consultados em 10/12/2026):
+  - Claude Haiku 5.5: US$ 0,10 de entrada e 0,50 de saída por milhão de tokens. Prompt acima de 100 mil tokens custa 0,50 e 2,50, mas os blocos daqui ficam bem abaixo disso. Leitura de cache a 0,1× e escrita a 1,25×.
+  - Claude Sonnet 5.5: US$ 2 e 10, leitura de cache a US$ 0,10 e escrita a 1,25×.
+  - gpt-4o-mini-transcribe: US$ 1,25 por milhão de tokens de entrada de áudio e US$ 5 de saída. Sem tokens, US$ 0,003 por minuto. A página da OpenAI marca o modelo como *Deprecated*: **pendência** de trocar `MODEL_TRANSCRIBE` (decisão de custo, fica para a usuária).
+- Cache de prompt: as instruções fixas (`registro_diario.md`, `ficha_caso.md`) vão no `system` com `cache_control: ephemeral` (5 min). Nada que varie por chamada entra no `system`. O mínimo cacheável é de 512 tokens nesses modelos, e os prompts têm cerca de 900. A cadeia faz várias chamadas seguidas, então o cache é lido dentro dos 5 minutos.
+
+### D58 · Ligações, travas, expurgo e desfazer
+- Passo `daily_log_and_case_sheet` na cadeia (depois do cadastro). Na varredura, `process_media` chama `update_case_files` no fim. Job sob demanda: `update-case-files`. A fila da varredura pega contato sem ficha, com mensagem nova, mídia lida depois da última rodada, registro não aplicado, dias pendentes ou marcado por "Desfazer".
+- Trava por contato (`pg_try_advisory_xact_lock(7007, contato)`): a cadeia e a varredura são jobs separados. Quem não pega a trava pula o contato naquele ciclo, para não pagar duas vezes.
+- Ao gravar, o contato é travado e relido: se deixou de ser cliente ou lead, nada é gravado. Registro de um dia que mudou enquanto a IA respondia é descartado e refeito.
+- `AFTER_SHEET_HOOKS` (vazio): a etapa 09 registra a pasta no Drive. Só a varredura dispara, porque na cadeia o passo `drive_folder` já vem depois.
+- Expurgo: `purge_case_files` em `PURGE_STEPS`, com `daily_logs` e `case_sheets` em `COVERED_TABLES`. Ficha gerada entra em `SAFEGUARDS` e exige a confirmação extra. `usage_logs` fica, sem conteúdo.
+- Desfazer (`UNDO_HOOKS`): apaga os registros dos dias tocados, que são refeitos com o que sobrar. Tira da ficha os IDs das mensagens removidas, e a afirmação que fica sem fonte sai. A ficha é marcada para nova rodada.
+- "Conversas desatualizadas" agora mostra só casos ativos: sai o ex-cliente e o status da advogada "8. Concluído" ou "9. Não fechou".
+- **Correção de deploy:** o `.dockerignore` excluía `templates/` e o `Dockerfile` não a copiava. Agora a imagem leva os modelos, que a etapa 07 lê em execução e que as etapas 09 e 10 vão usar.
+- **Perfil suporte:** esta etapa não criou rotas. O teste de "toda rota de conteúdo nega suporte" chega com os perfis, na etapa 11.
+
+### Referências consultadas (2026-12-10)
+- Preços, cache (mínimo de 512 tokens, multiplicadores) e `output_config` da API Claude: cópia empacotada da skill `claude-api` (atualizada em 03/11/2026). Páginas públicas: https://platform.claude.com/docs/en/about-claude/pricing e https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+- https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe (preço e status *Deprecated*)
+- Python `smtplib` e `ssl` (biblioteca padrão) para o e-mail de alerta.

@@ -7,8 +7,9 @@ Papéis: o **escritório Surminski Santos** é o controlador e a **NEXA Intellig
 ## Fornecedores que recebem dados (suboperadores, contas em nome do escritório)
 | Fornecedor | O que recebe | Quando |
 |---|---|---|
-| **Anthropic** | amostra mascarada de texto (classificação), imagens e PDFs escaneados; trechos **sem máscara** da conversa e textos lidos de áudios e documentos, para o cadastro (etapa 06) | só para cliente ou lead, exceto a amostra de classificação de contato ainda não classificado (etapa 05) |
+| **Anthropic** | amostra mascarada de texto (classificação), imagens e PDFs escaneados; trechos **sem máscara** da conversa e textos lidos de áudios e documentos, para o cadastro (etapa 06); conversa do dia com CPF, e-mail e telefone **mascarados**, para o registro diário e a ficha do caso (etapa 07) | só para cliente ou lead, exceto a amostra de classificação de contato ainda não classificado (etapa 05) |
 | **OpenAI** | áudios | só de cliente ou lead |
+| **Provedor de e-mail (SMTP)** da NEXA | alerta de teto diário de gasto: só data e valores, sem nomes nem conteúdo | quando o teto é atingido (etapa 07) |
 | **Google Drive** (conta do escritório) | pastas dos clientes, planilha | etapa 09 em diante |
 | VPS (hospedagem) | banco e arquivos, sempre cifrados | sempre |
 
@@ -120,6 +121,21 @@ Limites: backups do banco guardam o conteúdo até expirarem (etapa 12); mençõ
 | Expurgo apaga cadastro e evidências; cadastro conferido ou com campo confirmado exige confirmação extra | `PURGE_STEPS`, `SAFEGUARDS` |
 | "Desfazer" apaga as sugestões da importação; confirmadas e rejeitadas ficam sem o trecho | `UNDO_HOOKS` |
 | Logs só com IDs e contagens | teste `test_dados_cifrados_e_logs_sem_dado_pessoal` |
+
+## Etapa 07 (ficha do caso e registro diário)
+
+| Medida | Onde |
+|---|---|
+| Só cliente ou lead fora da lista de exclusão (`visible_contact()`); contato que deixa de ser visível no meio da rodada não grava nada | `case_files/service.py` |
+| Minimização: CPF, e-mail e telefone mascarados antes de sair do servidor | `days.load_texts` (`mask_text`) |
+| A IA não inventa fonte: toda afirmação cita mensagens conferidas no código (do próprio dia no registro; conhecidas e existentes na ficha) | `daily_log.validate`, `case_sheet.validate` |
+| Sem conclusão jurídica nem juízo de valor (regras dos prompts); status sugerido separado do status da advogada | `prompts/registro_diario.md`, `prompts/ficha_caso.md`, D54 |
+| Resumos, fatos, pendências, documentos e ficha **cifrados**; em claro só dia, contagens, status/área/categoria das listas do template e IDs | `DailyLog`, `CaseSheet` |
+| Expurgo apaga registros e ficha; ficha gerada exige confirmação extra | `PURGE_STEPS`, `SAFEGUARDS` |
+| "Desfazer" apaga os registros dos dias afetados e tira da ficha as mensagens removidas | `UNDO_HOOKS` |
+| Teto de chamadas por rodada e teto diário de gasto; e-mail de alerta à NEXA só com valores e data | D56, `budget.py`, `core/mailer.py` |
+| Avisos do painel só com o código `CLI-NNNN` | `records.set_pending_alert` |
+| Logs só com IDs e contagens | teste `test_dados_cifrados_e_logs_sem_conteudo` |
 
 ## A implementar nas próximas etapas
 - Mídia e textos de fornecedor/outro e de contatos a revisar ainda não têm prazo (etapa 12).

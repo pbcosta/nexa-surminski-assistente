@@ -49,6 +49,8 @@ def whatsapp_enabled(monkeypatch):
 # de webhooks. Pulada se o Postgres estiver fora do ar (docker compose up -d db).
 
 DATA_TABLES = (
+    "daily_logs",
+    "case_sheets",
     "field_evidences",
     "clients",
     "audit_logs",

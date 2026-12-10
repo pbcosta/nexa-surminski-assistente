@@ -22,12 +22,21 @@ O passo a passo completo, com Android, iPhone e computador, está no [Guia de ex
 - Erros aparecem em português, por exemplo "Este arquivo é de um grupo", "Data em formato desconhecido" ou "Arquivo maior que o limite".
 
 ## 4. Tela "Conversas desatualizadas"
-Lista os clientes e leads sem importação há mais de 7 dias, com a data da última importação e até quando a conversa foi lida. Reexporte essas conversas, de preferência toda sexta-feira.
+Lista os clientes e leads com caso ativo e sem importação há mais de 7 dias, com a data da última importação e até quando a conversa foi lida. Reexporte essas conversas, de preferência toda sexta-feira.
 
-## 5. Tela "Revisar contatos"
+## 5. Resumos do dia e ficha do caso
+- Depois de cada importação, o sistema escreve um **resumo para cada dia em que houve conversa**: o que foi dito, os assuntos, os áudios transcritos, os documentos recebidos e o que ficou pendente. O dia é o da mensagem, não o da importação.
+- Ao reexportar, só os dias com mensagens novas são resumidos de novo.
+- Com os resumos, o sistema mantém a **ficha do caso**: resumo do caso, fatos com data, valores, pessoas envolvidas, documentos recebidos e faltantes, próxima ação e "conversa lida até DD/MM/AAAA HH:MM". Cada informação aponta para as mensagens de onde saiu.
+- Área, categoria e status aparecem como **sugestão**. O status que você define nunca é trocado pelo sistema.
+- Uma conversa com muitos meses de histórico é resumida aos poucos: primeiro os dias mais recentes. Enquanto faltar algo, o painel mostra "N dias antigos ainda sem resumo", e o restante é feito sozinho nas horas seguintes.
+- A ficha organiza o que foi dito. Ela não dá parecer nem conclusão jurídica.
+- Para os casos encerrados ("8. Concluído" ou "9. Não fechou"), a tela "Conversas desatualizadas" deixa de cobrar reexportação.
+
+## 6. Tela "Revisar contatos"
 Mostra os contatos que o sistema não conseguiu classificar com segurança e a lista de contatos pessoais. Ali você decide: cliente, lead, pessoal ou excluir os dados. Nada é apagado sem a sua confirmação.
 
-## 6. Tela "Aparelhos" (iPhone)
+## 7. Tela "Aparelhos" (iPhone)
 - **Criar token:** dê um nome ao aparelho e toque em **Criar token**. Copie o token na hora: ele aparece uma vez só. Cole-o no atalho "Enviar ao Assistente" ao instalar.
 - O token vale 180 dias. O painel avisa 15 dias antes de vencer.
 - **Revogar:** se o iPhone for perdido ou trocado, revogue. O atalho para de funcionar na hora.

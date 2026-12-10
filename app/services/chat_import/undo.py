@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domain.models import ChatImport, ChatImportStatus, Contact, Media, Message
+from app.services.case_files.records import undo_case_files
 from app.services.chat_import.errors import ImportRefusedError
 from app.services.classification import audit
 from app.services.media.policy import delete_files
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 # Etapas 06 a 09: dados derivados das mensagens removidas (trechos indexados, registro
 # diário...). Recebem os IDs das mensagens e devolvem arquivos a apagar após o commit.
 UndoHook = Callable[[Session, int, list[int]], list[str | None]]
-UNDO_HOOKS: list[UndoHook] = [undo_registration]
+UNDO_HOOKS: list[UndoHook] = [undo_registration, undo_case_files]
 
 
 def undo_deadline(item: ChatImport) -> datetime | None:

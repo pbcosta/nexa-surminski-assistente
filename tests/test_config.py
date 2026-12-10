@@ -44,7 +44,7 @@ def test_env_example_nao_traz_segredos_preenchidos():
         "ENCRYPTION_KEY", "POSTGRES_PASSWORD", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN",
         "WHATSAPP_ACCESS_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
         "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_REFRESH_TOKEN", "WHATSAPP_WEBHOOK_SECRET",
-        "D360_API_KEY",
+        "D360_API_KEY", "SMTP_PASSWORD",
     ]  # fmt: skip
     for k in secrets:
         assert keys[k] == "", f"{k} não pode ter valor no .env.example"
@@ -85,3 +85,11 @@ def test_segredos_nao_aparecem_no_repr(monkeypatch):
     s = Settings(_env_file=None)
     assert "token-ficticio" not in repr(s)
     assert s.GOOGLE_OAUTH_REFRESH_TOKEN.get_secret_value() == "1//token-ficticio-de-teste"
+
+
+def test_env_example_precos_iguais_ao_padrao(monkeypatch):
+    """O JSON de preços do .env.example precisa ser lido e bater com o padrão."""
+    import json
+
+    keys = _env_example_keys()
+    assert json.loads(keys["LLM_PRICES_USD"]) == Settings.model_fields["LLM_PRICES_USD"].default

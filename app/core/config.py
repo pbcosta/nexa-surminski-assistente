@@ -122,6 +122,52 @@ class Settings(BaseSettings):
     REGISTRATION_BATCH: int = Field(default=20, ge=1)
     REGISTRATION_MAX_ATTEMPTS: int = Field(default=3, ge=1)
 
+    # Registro diário e ficha do caso (etapa 07, D53 a D58).
+    # Teto de chamadas à IA por contato a cada rodada (logo após a importação ou na
+    # varredura). O que passar fica para as varreduras seguintes, do dia mais recente
+    # para o mais antigo.
+    IMPORT_MAX_LLM_CALLS: int = Field(default=40, ge=2, le=500)
+    # Dias curtos e seguidos vão juntos numa chamada, até este tamanho e número de dias.
+    DAILY_LOG_CHUNK_MAX_CHARS: int = Field(default=12000, ge=1000, le=100000)
+    DAILY_LOG_MAX_DAYS_PER_CALL: int = Field(default=10, ge=1, le=31)
+    # Dia com mais mensagens que isto vai sozinho, com MODEL_SMART.
+    DAILY_LOG_SMART_THRESHOLD: int = Field(default=40, ge=1)
+    # Áudio ou documento ainda em leitura segura o dia por até este prazo.
+    DAILY_LOG_MEDIA_WAIT_HOURS: int = Field(default=6, ge=0, le=72)
+    CASE_FILES_BATCH: int = Field(default=20, ge=1)
+    CASE_FILES_MAX_ATTEMPTS: int = Field(default=3, ge=1)
+    # Teto diário GLOBAL de gasto com IA (todas as APIs, dia de São Paulo). Atingido, a
+    # fila de resumos pausa até o dia seguinte e a NEXA recebe um e-mail sem conteúdo.
+    LLM_DAILY_BUDGET_USD: float = Field(default=5.0, gt=0)
+    # Preço por milhão de tokens (US$), por modelo. Conferir na página de preços de cada
+    # fornecedor (URLs em docs/decisoes.md, D57). Transcrição sem tokens: "per_minute".
+    LLM_PRICES_USD: dict[str, dict[str, float]] = {
+        "claude-haiku-5-5": {
+            "input": 0.10,
+            "output": 0.50,
+            "cache_read": 0.01,
+            "cache_write": 0.125,
+        },
+        "claude-sonnet-5-5": {
+            "input": 2.00,
+            "output": 10.00,
+            "cache_read": 0.10,
+            "cache_write": 2.50,
+        },
+        "gpt-4o-mini-transcribe": {"input": 1.25, "output": 5.00, "per_minute": 0.003},
+    }
+
+    # Alertas técnicos por e-mail para a NEXA (sem nomes nem conteúdo). Sem SMTP_HOST ou
+    # ALERT_EMAIL_TO, o alerta fica só no painel e no log.
+    ALERT_EMAIL_TO: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: SecretStr = SecretStr("")
+    SMTP_FROM: str = ""
+    # starttls (porta 587) ou ssl (porta 465). Sem criptografia não é aceito.
+    SMTP_SECURITY: Literal["starttls", "ssl"] = "starttls"
+
     FFMPEG_BIN: str = "ffmpeg"
     FFPROBE_BIN: str = "ffprobe"
 

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -26,11 +26,14 @@ from app.core.db import get_session
 from app.domain.models import (
     ChatImport,
     ChatImportStatus,
+    Client,
+    ClientKind,
     Contact,
     ContactClassification,
     UploadToken,
 )
 from app.services import upload_tokens
+from app.services.case_files.service import INACTIVE_STATUSES
 from app.services.chat_import import service
 from app.services.chat_import.errors import ImportRefusedError, UploadTooLargeError
 from app.services.chat_import.multipart import is_multipart
@@ -269,6 +272,14 @@ def stale(request: Request, session: Db) -> Response:
             Contact.excluded.is_(False),
             Contact.content_purged_at.is_(None),
             or_(Contact.last_import_at.is_(None), Contact.last_import_at < cutoff),
+            # Só casos ativos: fora ex-cliente e status de encerramento dado pela advogada.
+            ~exists().where(
+                Client.contact_id == Contact.id,
+                or_(
+                    Client.kind == ClientKind.FORMER_CLIENT,
+                    Client.status.in_(INACTIVE_STATUSES),
+                ),
+            ),
         )
         .order_by(Contact.last_import_at.asc().nulls_first(), Contact.id)
     ).all()

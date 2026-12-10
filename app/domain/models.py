@@ -6,10 +6,11 @@ Quando um valor cifrado precisa ser buscado (ex.: wa_id), guardamos também um
 """
 
 import enum
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -269,8 +270,17 @@ class UsageLog(Base):
     media_id: Mapped[int | None] = mapped_column(
         ForeignKey("media.id", ondelete="SET NULL"), index=True
     )
+    # Etapa 07: a quem a chamada serviu (só IDs) e custo estimado (teto por importação e
+    # teto diário). Sem FK para o contato: o custo sobrevive ao expurgo, como a trilha.
+    contact_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    chat_import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chat_imports.id", ondelete="SET NULL"), index=True
+    )
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cache_read_tokens: Mapped[int | None] = mapped_column(Integer)
+    cache_write_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6))
     audio_seconds: Mapped[float | None] = mapped_column(Float)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     success: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -563,3 +573,78 @@ class FieldEvidence(Base):
             "client_id", "field", "value_hash", "excerpt_hash", name="uq_field_evidences_key"
         ),
     )
+
+
+class DailyLog(Base):
+    """Registro diário (etapa 07): um por contato e por DIA DE MENSAGEM (fuso de São
+    Paulo), nunca por dia de importação. Refeito quando o dia muda (`fingerprint`).
+
+    Listas (assuntos, documentos, pendências, fatos) ficam em JSON cifrado; cada item
+    guarda os IDs das mensagens de origem.
+    """
+
+    __tablename__ = "daily_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False
+    )
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    summary: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    topics: Mapped[str] = mapped_column(EncryptedText, nullable=False)  # JSON
+    documents: Mapped[str] = mapped_column(EncryptedText, nullable=False)  # JSON
+    pending_items: Mapped[str] = mapped_column(EncryptedText, nullable=False)  # JSON
+    facts: Mapped[str] = mapped_column(EncryptedText, nullable=False)  # JSON
+    suggested_status: Mapped[str | None] = mapped_column(String(64))
+    message_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    audio_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Resumo das mensagens do dia no momento da geração (IDs e mídias lidas). Mudou: refaz.
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Já incorporado à ficha do caso.
+    sheet_applied: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_text("false"), nullable=False
+    )
+
+    __table_args__ = (UniqueConstraint("contact_id", "day", name="uq_daily_logs_contact_day"),)
+
+
+class CaseSheet(Base):
+    """Ficha do caso (etapa 07): uma por contato, atualizada de forma incremental.
+
+    Área, categoria e status aqui são SUGESTÕES da IA; o status da advogada fica em
+    `Client.status` e nunca é sobrescrito. `content` é o JSON cifrado da ficha, com os
+    IDs das mensagens de origem de cada afirmação.
+    """
+
+    __tablename__ = "case_sheets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    content: Mapped[str | None] = mapped_column(EncryptedText)
+    suggested_area: Mapped[str | None] = mapped_column(String(64))
+    suggested_category: Mapped[str | None] = mapped_column(String(120))
+    suggested_status: Mapped[str | None] = mapped_column(String(64))
+    # "Conversa lida até" (o covered_until da etapa 05b) no momento da ficha.
+    covered_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    model: Mapped[str | None] = mapped_column(String(64))
+    # Varredura: última rodada e maior mensagem vista (acha contatos com novidade).
+    scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scanned_max_message_id: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    # Dias prontos ainda sem registro (teto de chamadas ou de gasto). Painel: "N dias
+    # antigos ainda sem resumo".
+    pending_days: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    # "Desfazer" pede nova rodada.
+    dirty: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_text("false"), nullable=False
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
