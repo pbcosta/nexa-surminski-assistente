@@ -14,6 +14,7 @@ def test_jobs_disponiveis():
         "process-media",
         "process-imports",
         "run-pipeline",
+        "extract-registrations",
         "purge-media",
         "classify-contacts",
         "purge-contacts",

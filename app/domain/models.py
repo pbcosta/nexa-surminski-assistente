@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    Numeric,
     String,
     UniqueConstraint,
     func,
@@ -245,6 +246,8 @@ class Media(TimestampMixin, Base):
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Só o nome da exceção; nunca conteúdo.
     last_error_type: Mapped[str | None] = mapped_column(String(64))
+    # Texto lido já passou pela extração do cadastro (etapa 06).
+    registration_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     message: Mapped[Message] = relationship(back_populates="media")
 
@@ -436,5 +439,127 @@ class SystemAlert(Base):
             "code",
             unique=True,
             postgresql_where=sa_text("resolved_at IS NULL"),
+        ),
+    )
+
+
+class ClientKind(enum.StrEnum):
+    LEAD = "lead"
+    CLIENT = "client"
+    FORMER_CLIENT = "former_client"  # só a advogada define
+
+
+class EvidenceStatus(enum.StrEnum):
+    SUGGESTED = "suggested"
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+
+
+class Client(TimestampMixin, Base):
+    """Cadastro de cliente ou lead (etapa 06). Um por contato.
+
+    Os campos de dado pessoal guardam o valor vigente: o confirmado pela advogada ou,
+    sem ele, a sugestão válida mais recente. A origem de cada valor fica em
+    `FieldEvidence`. O código legível (CLI-0001) é o do contato (D47).
+    """
+
+    __tablename__ = "clients"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    kind: Mapped[ClientKind] = mapped_column(_enum(ClientKind, "client_kind"), nullable=False)
+    full_name: Mapped[str | None] = mapped_column(EncryptedText)
+    cpf: Mapped[str | None] = mapped_column(EncryptedText)
+    email: Mapped[str | None] = mapped_column(EncryptedText)
+    # Da associação confirmada na importação (D29), nunca do texto da conversa.
+    phone: Mapped[str | None] = mapped_column(EncryptedText)
+    street: Mapped[str | None] = mapped_column(EncryptedText)  # logradouro e número
+    complement: Mapped[str | None] = mapped_column(EncryptedText)
+    district: Mapped[str | None] = mapped_column(EncryptedText)
+    city: Mapped[str | None] = mapped_column(EncryptedText)
+    state: Mapped[str | None] = mapped_column(EncryptedText)  # UF
+    postal_code: Mapped[str | None] = mapped_column(EncryptedText)
+    # Etapa 07 em diante (ficha do caso) e advogada.
+    area: Mapped[str | None] = mapped_column(String(64))
+    category: Mapped[str | None] = mapped_column(String(120))
+    summary: Mapped[str | None] = mapped_column(EncryptedText)
+    next_action: Mapped[str | None] = mapped_column(EncryptedText)
+    status: Mapped[str | None] = mapped_column(String(64))
+    pending_items: Mapped[str | None] = mapped_column(EncryptedText)
+    first_contact_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_conversation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_text("false"), nullable=False
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kit_generated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_text("false"), nullable=False
+    )
+    fee_amount: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    case_number: Mapped[str | None] = mapped_column(EncryptedText)
+    folder_url: Mapped[str | None] = mapped_column(String(500))
+    data_origin: Mapped[str] = mapped_column(String(64), nullable=False)
+    notes: Mapped[str | None] = mapped_column(EncryptedText)
+    # Extração incremental: última mensagem lida (texto digitado).
+    extracted_up_to_message_id: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    extract_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    extract_next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    evidences: Mapped[list["FieldEvidence"]] = relationship(back_populates="client")
+
+
+class FieldEvidence(Base):
+    """De onde veio cada valor do cadastro: valor sugerido, mensagem e trecho literal.
+
+    `value_hash` e `excerpt_hash` (HMAC) impedem duplicar uma sugestão e recriar uma
+    rejeitada para o mesmo trecho, mesmo depois de "Desfazer" e reimportar.
+    """
+
+    __tablename__ = "field_evidences"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[int] = mapped_column(
+        ForeignKey("clients.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    field: Mapped[str] = mapped_column(String(32), nullable=False)
+    value: Mapped[str] = mapped_column(EncryptedText, nullable=False)
+    value_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    excerpt: Mapped[str | None] = mapped_column(EncryptedText)
+    excerpt_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), index=True
+    )
+    media_id: Mapped[int | None] = mapped_column(ForeignKey("media.id", ondelete="SET NULL"))
+    # Data da mensagem de origem (sobrevive ao "Desfazer").
+    informed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # text, audio, document ou manual (correção da advogada).
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    status: Mapped[EvidenceStatus] = mapped_column(
+        _enum(EvidenceStatus, "evidence_status"), default=EvidenceStatus.SUGGESTED, nullable=False
+    )
+    # CPF com dígito verificador errado: mostrado como aviso, nunca usado no cadastro.
+    invalid: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sa_text("false"), nullable=False
+    )
+    # Observação fixa, sem dado pessoal (ex.: divergência de nome).
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(64))
+
+    client: Mapped[Client] = relationship(back_populates="evidences")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "client_id", "field", "value_hash", "excerpt_hash", name="uq_field_evidences_key"
         ),
     )

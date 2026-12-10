@@ -144,5 +144,14 @@ Tentar de novo depois de corrigir a causa: `UPDATE media SET status = 'downloade
 - Cadeia pendente: `SELECT id, pipeline_requested_at FROM contacts WHERE pipeline_requested_at IS NOT NULL;`.
 - Mídia com falha: ver "Mídia, transcrição e leitura de documentos".
 
+## Cadastro de clientes (etapa 06)
+
+- Roda na cadeia pós-importação (passo `registration`) e no fim de `process-media` (varredura). Sob demanda: `docker compose exec worker python -m app.worker.jobs extract-registrations`.
+- Variáveis (padrão): `REGISTRATION_MAX_CALLS_PER_RUN` 20, `REGISTRATION_CHUNK_MAX_CHARS` 12000, `REGISTRATION_CONTEXT_MESSAGES` 3, `REGISTRATION_BATCH` 20, `REGISTRATION_MAX_ATTEMPTS` 3.
+- Migração 0007: tabelas `clients` e `field_evidences` e a coluna `media.registration_read_at`. Os cadastros nascem na primeira varredura depois do deploy, para todo cliente e lead (o histórico já importado é lido aos poucos, dentro do teto).
+- Situação (só metadados): `SELECT c.contact_id, c.kind, c.reviewed, c.extracted_up_to_message_id, c.extract_attempts, c.extract_next_attempt_at FROM clients c ORDER BY c.contact_id;` e `SELECT field, status, invalid, source, count(*) FROM field_evidences GROUP BY 1, 2, 3, 4;`.
+- Custo: `SELECT date_trunc('day', created_at), count(*), sum(input_tokens), sum(output_tokens) FROM usage_logs WHERE service = 'registration_extraction' GROUP BY 1 ORDER BY 1 DESC;`.
+- Alerta `registration_failed:<contato>`: um bloco foi pulado depois de 3 falhas. Veja `usage_logs.error_type`. Para ler de novo o contato inteiro (as sugestões já gravadas não se duplicam): `UPDATE clients SET extracted_up_to_message_id = 0 WHERE contact_id = <id>; UPDATE media SET registration_read_at = NULL WHERE message_id IN (SELECT id FROM messages WHERE contact_id = <id>);` e rode o job.
+
 ## Deploy na VPS
 A definir na etapa 13.

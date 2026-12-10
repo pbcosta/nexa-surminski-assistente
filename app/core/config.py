@@ -113,6 +113,15 @@ class Settings(BaseSettings):
     RAW_EVENT_PAYLOAD_RETENTION_HOURS: int = Field(default=0, ge=0, le=72)
     PURGE_CONTACTS_INTERVAL_SECONDS: int = Field(default=60, ge=5)
 
+    # Cadastro de clientes (etapa 06). Teto de chamadas à IA por contato e por rodada:
+    # o restante fica para a varredura seguinte (D48).
+    REGISTRATION_MAX_CALLS_PER_RUN: int = Field(default=20, ge=1, le=200)
+    REGISTRATION_CHUNK_MAX_CHARS: int = Field(default=12000, ge=1000, le=100000)
+    # Mensagens vizinhas enviadas junto com a que tem sinal de dado cadastral.
+    REGISTRATION_CONTEXT_MESSAGES: int = Field(default=3, ge=0, le=20)
+    REGISTRATION_BATCH: int = Field(default=20, ge=1)
+    REGISTRATION_MAX_ATTEMPTS: int = Field(default=3, ge=1)
+
     FFMPEG_BIN: str = "ffmpeg"
     FFPROBE_BIN: str = "ffprobe"
 

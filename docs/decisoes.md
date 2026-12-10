@@ -290,3 +290,44 @@ Formato: data · decisão · motivo · alternativas descartadas.
 - https://forum.developer.samsung.com/t/bug-share-target-api-doesn-t-receive-files-in-twas/13001
 - https://forum.developer.samsung.com/t/bug-pwa-webapk-installation-fails/7475
 - Fontes não oficiais sobre os limites (só resumos de busca): https://dev.to/chattopdf/whatsapp-chat-export-complete-guide-iphone-android-zip-pdf-2026-10lo , https://www.tenorshare.com/whatsapp-tips/whatsapp-export-more-than-40000-messages.html , https://maketecheasier.com/export-whatsapp-chat-history-pc/
+
+## 2026-12-10 · Etapa 06 (cadastro de clientes)
+
+### D47 · Código legível do cliente = ID do contato (decisão da usuária)
+- `CLI-NNNN` continua sendo `contact_code(contact_id)`, o mesmo que o atalho do iPhone já mostra (D41). Assim a advogada não vê dois números para a mesma pessoa.
+- **Consequência aceita:** a numeração tem buracos, porque contatos pessoais e de fornecedores também ocupam números. Um `Client` por contato (`clients.contact_id` único). O lead que vira cliente mantém o cadastro e o código.
+
+### D48 · Filtro local e teto de chamadas (decisão da usuária)
+- A primeira importação traz meses de histórico. Para não mandar tudo ao `MODEL_FAST`, o texto digitado só vai à IA se tiver **sinal de dado cadastral**: sequência de 5 ou mais dígitos, `000.000`, "@", ou palavras como rua, avenida, bairro, CEP, CPF, RG, "moro", "meu nome", apto. Junto vão `REGISTRATION_CONTEXT_MESSAGES` (3) mensagens vizinhas de cada lado, porque o endereço costuma vir picado ("Canoas" sozinho não tem sinal). **Transcrições de áudio e textos de documentos vão sempre.**
+- Os blocos têm até `REGISTRATION_CHUNK_MAX_CHARS` (12.000) caracteres. Há um teto de `REGISTRATION_MAX_CALLS_PER_RUN` (20) chamadas por contato e por rodada; o que passar fica para a varredura seguinte.
+- Marcas d'água: `clients.extracted_up_to_message_id` (texto digitado) só avança até antes do primeiro bloco ainda não lido, e `media.registration_read_at` marca cada mídia lida. Assim nada é perdido nem lido duas vezes, e um áudio transcrito depois também entra.
+- **Limite aceito:** um dado digitado sem nenhum sinal e longe de qualquer mensagem com sinal não é lido. Por exemplo, "Ana Paula Souza" escrito sozinho, sem "meu nome é". Nesse caso a advogada corrige à mão.
+
+### D49 · Valor vigente, sobrescrita e deduplicação
+- O campo do `Client` guarda o valor **vigente**: o último confirmado ou, sem confirmado, a sugestão válida mais recente. A etapa 09 precisa do nome sugerido enquanto o conferido não existe. O valor é recalculado a partir de `field_evidences` sempre que algo muda.
+- Valor confirmado **nunca** é sobrescrito. Um valor novo e diferente vira sugestão pendente ("O cliente informou novo valor para logradouro e número em 02/12/2026. O valor confirmado foi mantido."). Ao confirmar o novo, o antigo passa a `rejeitado` com a nota "Substituído por outro valor confirmado." Não foi criado um quarto status: o prompt define três.
+- Uma sugestão nova num cadastro já conferido **não** desmarca o `conferido`, porque os dados confirmados continuam valendo. A pendência aparece na lista de sugestões.
+- Chave de deduplicação: campo + HMAC do valor normalizado + HMAC do trecho normalizado (`uq_field_evidences_key`). Valor já sugerido ou confirmado não é gravado de novo, mesmo vindo de outra mensagem. Valor rejeitado não volta **para o mesmo trecho**, nem depois de "Desfazer" e reimportar (as mensagens recriadas têm IDs novos, mas o trecho é o mesmo). Se o cliente repetir o valor rejeitado noutra mensagem, ele volta como sugestão, conforme o prompt.
+- Desfazer (`UNDO_HOOKS`): as sugestões das mensagens removidas são apagadas. As confirmadas e rejeitadas ficam, porque são decisão da advogada e a rejeitada impede a volta, mas perdem o trecho e o vínculo com a mensagem.
+- Funções de conferência em `registration/review.py`: confirmar, rejeitar, corrigir (a mesma validação local; CPF inválido é recusado) e marcar conferido. Cada uma fica na trilha, sem o valor. A tela fica para a etapa 11.
+
+### D50 · A IA não pode inventar
+- Saída estruturada (`output_config.format`, JSON Schema com `anyOf` objeto | `null` por campo): `valor`, `message_id` (o `id` da mensagem no bloco, `t<id>` para texto e `d<id>` para mídia), `trecho` e `confianca`.
+- Validação local de cada campo: o `message_id` precisa existir no bloco, o trecho precisa aparecer **literalmente** na mensagem (comparação sem acento, sem diferença de maiúsculas e com espaços normalizados), e o valor precisa estar dentro do trecho. Para CPF e CEP, compara os dígitos; nos demais campos, cada palavra do valor. Se falhar, o campo é descartado em silêncio. Isso barra, por exemplo, a UF deduzida pela cidade.
+- O prompt pede só os dados **do próprio contato**, não do ex-cônjuge, dos filhos, do empregador ou da advogada. **Limite:** quando a mãe fala pelo filho, o cadastro é dela; o dado de terceiros fica de fora e a advogada completa à mão.
+- O texto enviado à IA **não é mascarado**, porque extrair CPF e endereço é o objetivo. Por isso a extração só roda para cliente ou lead (`visible_contact()`), e só os blocos com sinal (D48) saem do servidor.
+- Validações locais: CPF por dígito verificador e formato `000.000.000-00`. CPF com 11 dígitos e verificador errado fica como evidência `invalid` ("CPF inválido informado em ...: não será usado"), não pode ser confirmado e nunca vai para o cadastro; com outra quantidade de dígitos, é descartado. E-mail por formato, CEP com 8 dígitos e UF entre as 27 siglas (o nome do estado por extenso vira a sigla).
+
+### D51 · Nome e telefone
+- Nome completo: ao menos duas palavras além de "da/de/do/dos/das/e", sem dígitos nem símbolos. O nome lido em **documento** (foto ou PDF) tem preferência sobre o digitado, mesmo que seja mais antigo. Se ele divergir do nome salvo na agenda (`saved_name` ou `profile_name`), a evidência ganha a nota "Nome do documento difere do nome salvo na agenda.". Apelido contido no nome do documento não conta como divergência.
+- Telefone: sempre `contacts.phone`, ou seja, da associação confirmada na importação (D29), formatado `(51) 91111-0000`. Nunca vem do texto da conversa.
+
+### D52 · Ligações com as outras etapas
+- Passo `registration` na cadeia pós-importação (`pipeline.POST_IMPORT_STEPS`), depois da mídia. Na varredura periódica, `process_media` chama `extract_registrations` no fim do ciclo. Job sob demanda: `extract-registrations`.
+- Expurgo: `purge_registration` roda antes das mensagens; `clients` e `field_evidences` estão em `COVERED_TABLES`. `SAFEGUARDS`: cadastro conferido ou com algum campo confirmado exige a confirmação extra (EXCLUIR).
+- Falhas da IA: até `REGISTRATION_MAX_ATTEMPTS` (3), com espera crescente (2, 4 min). Depois disso o bloco é **pulado**, para não travar o resto da conversa, e o painel recebe um alerta ("Parte de uma conversa não pôde ser lida para o cadastro..."). Recusa do modelo pula o bloco sem nova tentativa. Sem `ANTHROPIC_API_KEY`, nada avança.
+- Ficam **em claro** no banco: `area`, `category` e `status`, que são valores das listas do template, e `fee_amount` (honorários), que precisa ser somado no Painel da planilha. Os demais campos pessoais e de texto livre são cifrados.
+- `contact_code` não mudou. Área, categoria, resumo, próxima ação, status e pendências são preenchidos pela ficha do caso (etapa 07) e pela advogada.
+
+### Referências consultadas (2026-12-10)
+- Documentação de saída estruturada da API Claude (JSON Schema aceito: `anyOf`, `null`, `enum`; sem `minLength`/`minimum`), na cópia empacotada da skill `claude-api` (atualizada em 03/11/2026). Página pública: https://platform.claude.com/docs/en/build-with-claude/structured-outputs

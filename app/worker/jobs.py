@@ -9,6 +9,7 @@ Uso sob demanda (console do servidor):
     python -m app.worker.jobs purge-raw-events   # prazo do payload dos eventos brutos (API ligada)
     python -m app.worker.jobs process-imports  # conversas exportadas + cadeia pós-importação
     python -m app.worker.jobs run-pipeline     # só a cadeia dos contatos pendentes (05b)
+    python -m app.worker.jobs extract-registrations  # cadastro de clientes e leads (06)
     python -m app.worker.jobs purge-media      # retenção dos arquivos brutos
 """
 
@@ -26,6 +27,7 @@ from app.services.media.gating import sync_media_with_classification
 from app.services.media.processor import ProcessReport, process_ready
 from app.services.media.retention import purge_raw_media
 from app.services.pipeline import PipelineReport, run_requested
+from app.services.registration.service import ExtractReport, extract_pending
 from app.services.whatsapp.ingest import QueueReport, process_pending
 from app.services.whatsapp.raw_retention import purge_raw_events
 
@@ -82,6 +84,22 @@ def process_media() -> ProcessReport:
         logger.info(
             "worker: processamento de mídia",
             extra={f"n_{k}": int(v) for k, v in vars(report).items()},
+        )
+    extract_registrations()  # depois da mídia: transcrições e documentos já lidos
+    return report
+
+
+def extract_registrations() -> ExtractReport:
+    """Varredura do cadastro (rede de segurança da cadeia pós-importação)."""
+    try:
+        report = extract_pending(get_sessionmaker())
+    except Exception as exc:
+        logger.error("worker: cadastro falhou", extra={"error_type": type(exc).__name__})
+        return ExtractReport()
+    if report.contacts:
+        logger.info(
+            "worker: cadastro",
+            extra={f"n_{k}": v for k, v in vars(report).items() if isinstance(v, int)},
         )
     return report
 
@@ -164,6 +182,7 @@ JOBS = {
     "process-media": process_media,
     "process-imports": import_chats,
     "run-pipeline": run_pipeline,
+    "extract-registrations": extract_registrations,
     "purge-media": purge_media,
     "classify-contacts": classify_contacts,
     "purge-contacts": purge_contacts,

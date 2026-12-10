@@ -22,6 +22,7 @@ from app.domain.models import ChatImport, ChatImportStatus, Contact, Media, Mess
 from app.services.chat_import.errors import ImportRefusedError
 from app.services.classification import audit
 from app.services.media.policy import delete_files
+from app.services.registration.records import undo_registration
 from app.services.whatsapp.ingest import lock_contact_messages
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 # Etapas 06 a 09: dados derivados das mensagens removidas (trechos indexados, registro
 # diário...). Recebem os IDs das mensagens e devolvem arquivos a apagar após o commit.
 UndoHook = Callable[[Session, int, list[int]], list[str | None]]
-UNDO_HOOKS: list[UndoHook] = []
+UNDO_HOOKS: list[UndoHook] = [undo_registration]
 
 
 def undo_deadline(item: ChatImport) -> datetime | None:

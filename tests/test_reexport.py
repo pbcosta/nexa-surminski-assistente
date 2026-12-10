@@ -228,7 +228,10 @@ def test_cobertura_do_contato(session_factory, ana):
     assert get(session_factory, Contact, ana).covered_until == first.last_at
 
 
-def test_cadeia_marca_processado(session_factory, ana, transcriptions):
+def test_cadeia_marca_processado(session_factory, ana, transcriptions, monkeypatch):
+    from app.services.registration import service as registration
+
+    monkeypatch.setattr(registration, "extract", lambda *a, **k: [])  # cadastro (etapa 06)
     msgs = [(1, ANA, "‎PTT-20260310-WA0001.opus (arquivo anexado)"), *lines(5, start=1)]
     item = first_import(
         session_factory, ana, android_named_zip(msgs, files={"PTT-20260310-WA0001.opus": AUDIO})

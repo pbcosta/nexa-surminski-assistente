@@ -3,8 +3,8 @@
 - heartbeat: confirma acesso ao banco (a cada PROCESS_INTERVAL_MINUTES);
 - process_raw_events: normaliza os webhooks recebidos e baixa a mídia (a cada
   RAW_EVENTS_INTERVAL_SECONDS). SÓ com WHATSAPP_CLOUD_ENABLED=true (D40);
-- process_media: classifica contatos, aplica a classificação à mídia e transcreve/lê a de clientes e
-  leads (a cada PROCESS_INTERVAL_MINUTES);
+- process_media: classifica contatos, aplica a classificação à mídia, transcreve/lê a de clientes e
+  leads e extrai o cadastro (a cada PROCESS_INTERVAL_MINUTES);
 - purge_contacts: apaga pessoais vencidos e excluídos (a cada
   PURGE_CONTACTS_INTERVAL_SECONDS);
 - import_chats: importa conversas exportadas e roda a cadeia só para os contatos

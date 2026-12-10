@@ -68,11 +68,17 @@ def media_step(factory: SessionFactory, contact_id: int, now: datetime) -> None:
     process_ready(factory, now=now, contact_id=contact_id)
 
 
+def registration_step(factory: SessionFactory, contact_id: int, now: datetime) -> None:
+    from app.services.registration.service import extract_for_contact
+
+    extract_for_contact(factory, contact_id, now)
+
+
 # (nome, função). As etapas seguintes trocam o None pela função do seu job.
 PRE_GATE_STEPS: list[tuple[str, Step | None]] = [("classification", classify_step)]
 POST_IMPORT_STEPS: list[tuple[str, Step | None]] = [
     ("media", media_step),
-    ("registration", None),  # etapa 06: cadastro (nome, CPF, e-mail, endereço)
+    ("registration", registration_step),  # etapa 06: cadastro (nome, CPF, e-mail, endereço)
     ("daily_log_and_case_sheet", None),  # etapa 07
     ("index", None),  # etapa 08: trechos para a busca
     ("drive_folder", None),  # etapa 09

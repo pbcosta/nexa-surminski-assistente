@@ -7,7 +7,7 @@ Papéis: o **escritório Surminski Santos** é o controlador e a **NEXA Intellig
 ## Fornecedores que recebem dados (suboperadores, contas em nome do escritório)
 | Fornecedor | O que recebe | Quando |
 |---|---|---|
-| **Anthropic** | amostra mascarada de texto (classificação), imagens e PDFs escaneados | só para cliente ou lead, exceto a amostra de classificação de contato ainda não classificado (etapa 05) |
+| **Anthropic** | amostra mascarada de texto (classificação), imagens e PDFs escaneados; trechos **sem máscara** da conversa e textos lidos de áudios e documentos, para o cadastro (etapa 06) | só para cliente ou lead, exceto a amostra de classificação de contato ainda não classificado (etapa 05) |
 | **OpenAI** | áudios | só de cliente ou lead |
 | **Google Drive** (conta do escritório) | pastas dos clientes, planilha | etapa 09 em diante |
 | VPS (hospedagem) | banco e arquivos, sempre cifrados | sempre |
@@ -106,6 +106,20 @@ Limites: backups do banco guardam o conteúdo até expirarem (etapa 12); mençõ
 | "Desfazer" remove as mensagens da importação e o que foi derivado delas, com registro na trilha (sem conteúdo) | `chat_import/undo.py` |
 | Logs sem título da conversa, nome do arquivo, telefone, conteúdo ou token | testes `test_reexport`, `test_shortcut` |
 | Contato pessoal ou excluído exportado por engano: importação recusada e zip apagado na hora | `service._build` |
+
+## Etapa 06 (cadastro de clientes)
+
+| Medida | Onde |
+|---|---|
+| Extração só para cliente ou lead fora da lista de exclusão (`visible_contact()`); contato pessoal, excluído ou ainda sem classe não tem cadastro | `registration/service.py` |
+| Minimização: só os blocos com sinal de dado cadastral (e vizinhas) saem do servidor; transcrições e documentos vão inteiros; teto de chamadas por rodada (D48) | `service.plan`, `REGISTRATION_*` |
+| A IA não inventa: trecho literal conferido na mensagem e valor dentro do trecho; o resto é descartado (D50) | `registration/extractor.parse` |
+| Tudo nasce `sugerido` e o cadastro com `conferido = false`; valor confirmado nunca é sobrescrito; cada decisão vai para a trilha, sem o valor | `records.py`, `review.py` |
+| Nome, CPF, e-mail, telefone, endereço, resumo, próxima ação, pendências, nº do processo, observações, valores sugeridos e trechos **cifrados**. Em claro: área, categoria, status e honorários (D52) | `Client`, `FieldEvidence` |
+| CPF inválido guardado só como aviso, nunca usado | `validation.cpf_status` |
+| Expurgo apaga cadastro e evidências; cadastro conferido ou com campo confirmado exige confirmação extra | `PURGE_STEPS`, `SAFEGUARDS` |
+| "Desfazer" apaga as sugestões da importação; confirmadas e rejeitadas ficam sem o trecho | `UNDO_HOOKS` |
+| Logs só com IDs e contagens | teste `test_dados_cifrados_e_logs_sem_dado_pessoal` |
 
 ## A implementar nas próximas etapas
 - Mídia e textos de fornecedor/outro e de contatos a revisar ainda não têm prazo (etapa 12).

@@ -33,6 +33,7 @@ from app.services.chat_import.parser import normalize_text
 from app.services.chat_import.service import finish
 from app.services.classification import audit
 from app.services.media.policy import delete_files, is_purge_due, purge_due_sql
+from app.services.registration.records import has_confirmed_registration, purge_registration
 from app.services.whatsapp.ingest import lock_contact_messages
 from app.services.whatsapp.raw_retention import scrub_blocked
 
@@ -83,12 +84,25 @@ def _purge_aliases(session: Session, contact: Contact, now: datetime) -> list[st
     return []
 
 
-PURGE_STEPS: list[PurgeStep] = [_purge_imports, _purge_messages, _purge_aliases]
-COVERED_TABLES = {"messages", "media", "chat_imports", "usage_logs", "chat_aliases"}
+PURGE_STEPS: list[PurgeStep] = [
+    _purge_imports,
+    purge_registration,  # antes das mensagens: as evidências apontam para elas
+    _purge_messages,
+    _purge_aliases,
+]
+COVERED_TABLES = {
+    "messages",
+    "media",
+    "chat_imports",
+    "usage_logs",
+    "chat_aliases",
+    "clients",
+    "field_evidences",
+}
 
 # Sinais de "cliente de verdade" além da classe. Etapa 06: cadastro conferido;
 # 07: ficha; 10: kit gerado.
-SAFEGUARDS: list[Callable[[Session, Contact], bool]] = []
+SAFEGUARDS: list[Callable[[Session, Contact], bool]] = [has_confirmed_registration]
 
 
 def needs_extra_confirmation(session: Session, contact: Contact) -> bool:
